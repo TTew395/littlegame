@@ -2,10 +2,10 @@
  * Main Application & UI Controller (Emoji-free + Command Hub + Team Builder + Condensed Logs)
  */
 
-import { initializeGameContent } from "./data/index.js?v=16";
+import { initializeGameContent } from "./data/index.js?v=17";
 import { Registry } from "./engine/Registry.js";
-import { BattleEngine } from "./engine/BattleEngine.js?v=16";
-import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=16";
+import { BattleEngine } from "./engine/BattleEngine.js?v=17";
+import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=17";
 
 initializeGameContent();
 
@@ -199,10 +199,9 @@ class GameApp {
         return `
           <div class="team-slot-card">
             <div class="slot-top">
-              <span class="unit-code-badge ${charDef.isBoss ? "boss" : ""}">${charDef.avatar}</span>
               <div class="slot-info">
                 <strong>${idx + 1}. ${charDef.name}</strong>
-                <small>${charDef.types.join(" / ")} • HP ${charDef.stats.hp} • SPD ${charDef.stats.spd}</small>
+                <small>HP ${charDef.stats.hp} • SPD ${charDef.stats.spd}</small>
               </div>
               <button type="button" class="slot-remove-btn" data-remove-idx="${idx}" title="Remove from team">Remove</button>
             </div>
@@ -264,10 +263,9 @@ class GameApp {
         return `
           <div class="team-slot-card enemy-slot-card">
             <div class="slot-top">
-              <span class="unit-code-badge ${charDef.isBoss ? "boss" : ""}">${charDef.avatar}</span>
               <div class="slot-info">
                 <strong>${idx + 1}. ${charDef.name}</strong>
-                <small>${charDef.types.join(" / ")} • HP ${charDef.stats.hp} • SPD ${charDef.stats.spd}</small>
+                <small>HP ${charDef.stats.hp} • SPD ${charDef.stats.spd}</small>
               </div>
               <button type="button" class="slot-remove-btn" data-remove-enemy-idx="${idx}" title="Remove opponent">Remove</button>
             </div>
@@ -332,10 +330,9 @@ class GameApp {
         return `
           <div class="pool-char-card ${c.isBoss ? "pool-boss" : ""}">
             <div class="pool-card-head">
-              <span class="unit-code-badge ${c.isBoss ? "boss" : ""}">${c.avatar}</span>
               <div>
                 <h4>${c.name}</h4>
-                <small>${c.role} • ${c.types.join("/")}</small>
+                <small>${c.role}</small>
               </div>
             </div>
             <div class="pool-stats">
@@ -397,7 +394,6 @@ class GameApp {
       return `
         <div class="boss-select-card ${isSelected ? "selected" : ""}" data-enc-id="${enc.id}">
           <div class="boss-select-top">
-            <span class="unit-code-badge boss">${bossDef?.avatar || "BOSS"}</span>
             <div>
               <h4>${enc.name} ${isSelected ? `<span class="boss-selected-pill">Selected${countInEnemyTeam > 1 ? ` x${countInEnemyTeam}` : ""}</span>` : ""}</h4>
               <small>${enc.recommended} • HP ${bossDef?.stats.hp} • DEF ${bossDef?.stats.def}% • SPD ${bossDef?.stats.spd}</small>
@@ -803,7 +799,6 @@ class GameApp {
         const spd = this.engine.getEffectiveStats(u).spd;
         return `
           <div class="tm-chip team-${u.teamId} ${isActive ? "active-turn" : ""}" data-unit-id="${u.id}">
-            <span class="unit-code-badge small">${u.avatar}</span>
             <div class="tm-meta">
               <div class="tm-name">${u.name.split(",")[0]}</div>
               <div class="tm-bar-wrap">
@@ -1106,21 +1101,17 @@ class GameApp {
     return `
       <div class="unit-card ${unit.isBoss ? "boss-card" : ""} ${unit.isSummon ? "summon-card" : ""} ${isActive ? "is-active" : ""} ${isTarget ? "is-target" : ""} ${isValidTarget ? "is-valid-target" : ""} ${isInspected ? "is-inspected" : ""} ${isDead ? "is-dead" : ""}" data-unit-id="${unit.id}">
         <div class="unit-card-header">
-          <div class="unit-avatar-badge">
-            <span class="unit-code-badge ${unit.isBoss ? "boss" : ""}">${unit.avatar}</span>
-            ${isActive ? `<span class="turn-indicator">ACTING</span>` : ""}
-            ${isValidTarget && !isDead ? `<span class="target-reticle">CLICK TO TARGET</span>` : ""}
-          </div>
           <div class="unit-title-block">
             <div class="unit-name-row">
               <h4>${unit.name}</h4>
+              ${isActive ? `<span class="turn-indicator">ACTING</span>` : ""}
+              ${isValidTarget && !isDead ? `<span class="target-reticle">CLICK TO TARGET</span>` : ""}
               ${formBadge}
               ${stanceBadge}
               ${mechanicBadges}
             </div>
             <div class="unit-sub-row">
-              <span>${unit.types.join(" / ")}</span>
-              <span>• ATK ${effStats.atk}</span>
+              <span>ATK ${effStats.atk}</span>
               <span>• DEF ${effStats.def}%</span>
               <span>• SPD ${effStats.spd}</span>
               <span>• C.DMG ${effStats.critDmg}%</span>
@@ -1208,7 +1199,6 @@ class GameApp {
 
     actorHeaderEl.innerHTML = `
       <div class="actor-banner-left">
-        <span class="unit-code-badge large">${activeUnit.avatar}</span>
         <div>
           <h3>${activeUnit.name}'s Turn <small>(${formName})</small></h3>
           <p>
@@ -1330,10 +1320,9 @@ class GameApp {
 
     panel.innerHTML = `
       <div class="inspector-header">
-        <span class="unit-code-badge">${unit.avatar}</span>
         <div>
           <h4>${unit.name}</h4>
-          <small>${unit.title || unit.role} • ${unit.types.join(", ")}</small>
+          <small>${unit.title || unit.role}</small>
         </div>
       </div>
 
@@ -1449,7 +1438,7 @@ class GameApp {
         const species = Registry.getSpecies(c.speciesId);
         return `
           <div class="codex-card">
-            <h3>[${c.avatar}] ${c.name} <small>(${c.role})</small></h3>
+            <h3>${c.name} <small>(${c.role})</small></h3>
             <p><strong>Base Stats:</strong> HP ${c.stats.hp} | Energy ${c.stats.energy} | SPD ${c.stats.spd} | DEF ${c.stats.def}% | ATK ${c.stats.atk}</p>
             <p><strong>Species (${species?.name || "None"}):</strong> ${species?.description || ""}</p>
             ${abilities
