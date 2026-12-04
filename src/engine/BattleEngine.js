@@ -947,6 +947,62 @@ export class BattleEngine {
       }
     }
 
+    // Shadowthief Nais: Glinting Savior — intercept fatal hit on an ally (4-turn CD, cannot kill Nais)
+    if (actual >= target.currentHp && target.currentHp > 0 && !target.isBoss) {
+      const nais = this.getLivingAlliesOf(target).find(
+        (a) =>
+          a.id !== target.id &&
+          a.templateId === "shadowthief_nais" &&
+          (a.customCounters?.glintingSaviorCooldown || 0) <= 0
+      );
+      if (nais) {
+        nais.customCounters.glintingSaviorCooldown = 4;
+        const redirected = Math.min(actual, Math.max(0, nais.currentHp - 1));
+        nais.currentHp = Math.max(1, nais.currentHp - redirected);
+        actual = 0;
+        this.logPassive(
+          `[Glinting Savior] ${nais.name} intercepts the fatal blow meant for ${target.name} (takes ${redirected} DMG, survives at ${nais.currentHp} HP)!`
+        );
+      }
+    }
+
+    // Odin Faefather (Base Form): Forefather's Brilliance — preempt fatal hit, swap to Alternate Form
+    if (
+      actual >= target.currentHp &&
+      target.templateId === "odin_faefather" &&
+      target.form === "base" &&
+      (target.customCounters?.odinTransformCooldown || 0) <= 0
+    ) {
+      actual = 0;
+      target.customCounters.odinTransformCooldown = 4;
+      target.customCounters.odinAltTurns = 4;
+      this.statusManager.applyStatus(target, target, "revive_on_death", { duration: 1 });
+      target.form = "alternate";
+      const altStats = target.forms?.alternate?.stats;
+      if (altStats) {
+        target.baseMaxHp = altStats.hp;
+        target.effectiveMaxHp = altStats.hp;
+        target.maxEnergy = altStats.energy;
+      }
+      target.currentHp = target.effectiveMaxHp;
+      target.currentEnergy = target.maxEnergy;
+      this.extraTurnQueue.unshift(target.id);
+      this.logPassive(
+        `[Forefather's Brilliance] ${target.name} preempts the fatal blow, transforms into Alternate Form, and gains an Instant Turn!`
+      );
+      const asgardAllies = this.getLivingAlliesOf(target).filter(
+        (a) => a.id !== target.id && a.isAsgardAlly
+      );
+      if (asgardAllies.length >= 1) {
+        for (const ally of this.getLivingAlliesOf(target)) {
+          this.statusManager.applyStatus(target, ally, "atk_up", { duration: 2 });
+        }
+        this.logPassive(
+          `[Asgardian Allegiance] ${target.name} empowers all allies (+ATK 2T)!`
+        );
+      }
+    }
+
     target.currentHp -= actual;
     const newHpPct = (target.currentHp / target.effectiveMaxHp) * 100;
 
@@ -1213,6 +1269,40 @@ export class BattleEngine {
 
   handleUnitDeath(target, killer) {
     if (target._deathHandled && target.currentHp <= 0) return;
+
+    // Atom (Complete) multi-phase transitions
+    if (target.templateId === "atom_complete" && target.form !== "desperation") {
+      const nextPhase =
+        target.form === "base"
+          ? "phase2"
+          : target.form === "phase2"
+          ? "phase3"
+          : "desperation";
+      target.form = nextPhase;
+      const pStats = target.forms?.[nextPhase]?.stats;
+      if (pStats) {
+        target.baseMaxHp = pStats.hp;
+        target.effectiveMaxHp = pStats.hp;
+        target.maxEnergy = pStats.energy;
+        target.currentHp = pStats.hp;
+        target.currentEnergy = pStats.energy;
+      }
+      target._deathHandled = false;
+      this.logPassive(
+        `[Atomic Dissolution] ${target.name} shifts into ${target.forms?.[nextPhase]?.name || nextPhase}!`
+      );
+      if (nextPhase === "desperation") {
+        // Destroy Electronuclei and queue Complete Fusion
+        for (const u of this.units) {
+          if (u.templateId === "electronucleus" && u.currentHp > 0) {
+            u.currentHp = 0;
+          }
+        }
+        target.forcedNextSkillId = "atom_complete_fusion";
+      }
+      return;
+    }
+
     target._deathHandled = true;
     target.currentHp = 0;
     target.turnMeter = 0;
@@ -2490,6 +2580,40 @@ export class BattleEngine {
                   `[${attacker.name}] [${abName}] heals ${healAmt} HP from damage inflicted.`
                 );
                 this.healUnit(attacker, healAmt, abName);
+              }
+
+              if (
+                totalDamageToTarget > 0 &&
+                attacker.currentHp > 0 &&
+                skill.lifestealPct
+              ) {
+                const skHeal = Math.max(1, Math.round(totalDamageToTarget * skill.lifestealPct));
+                this.healUnit(attacker, skHeal, skill.name);
+              }
+
+              if (target.currentHp <= 0 && typeof skill.onKill === "function") {
+                skill.onKill({ attacker, target, engine: this });
+              }
+
+              if (
+                totalDamageToTarget > 0 &&
+                attacker.currentHp > 0 &&
+                attacker.templateId === "thor_faehammer"
+              ) {
+                const asgardCount = this.getLivingAlliesOf(attacker).filter(
+                  (a) => a.id !== attacker.id && a.isAsgardAlly
+                ).length;
+                const cap = asgardCount >= 1 ? 60 : 30;
+                const nextBoost = (attacker.customCounters.thorDamageBoostPct || 0) + 3;
+                if (nextBoost >= cap) {
+                  attacker.customCounters.thorDamageBoostPct = 0;
+                  this.logPassive(
+                    `[${attacker.name}] [Guardian of Asgard] reached ${cap}%! Instantly activates [Sky Rupture]!`
+                  );
+                  this.executeCounterSkill(attacker, "sky_rupture", target.id);
+                } else {
+                  attacker.customCounters.thorDamageBoostPct = nextBoost;
+                }
               }
 
               if (
