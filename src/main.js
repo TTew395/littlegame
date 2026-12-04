@@ -2,10 +2,10 @@
  * Main Application & UI Controller (Emoji-free + Command Hub + Team Builder + Condensed Logs)
  */
 
-import { initializeGameContent } from "./data/index.js?v=18";
+import { initializeGameContent } from "./data/index.js?v=19";
 import { Registry } from "./engine/Registry.js";
-import { BattleEngine } from "./engine/BattleEngine.js?v=18";
-import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=18";
+import { BattleEngine } from "./engine/BattleEngine.js?v=19";
+import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=19";
 
 initializeGameContent();
 

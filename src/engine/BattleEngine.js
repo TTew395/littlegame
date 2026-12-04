@@ -7,8 +7,8 @@
  */
 
 import { Registry } from "./Registry.js";
-import { StatusManager } from "./StatusManager.js?v=18";
-import { DamagePipeline } from "./DamagePipeline.js?v=18";
+import { StatusManager } from "./StatusManager.js?v=19";
+import { DamagePipeline } from "./DamagePipeline.js?v=19";
 
 function createSeededRng(seed = Date.now()) {
   let a = seed >>> 0;
@@ -278,15 +278,48 @@ export class BattleEngine {
 
   transformUnitForm(unit, newFormKey) {
     if (!unit) return;
+    const template = Registry.getCharacter(unit.templateId);
     const targetForm =
-      unit.forms?.[newFormKey] ||
-      Registry.getCharacter(unit.templateId)?.forms?.[newFormKey];
+      unit.forms?.[newFormKey] || template?.forms?.[newFormKey];
     if (!targetForm) return;
 
     const oldForm = unit.form;
     unit.form = newFormKey;
     unit.forms[newFormKey] = JSON.parse(JSON.stringify(targetForm));
     unit.avatar = targetForm.avatar || unit.avatar;
+
+    const formStats = targetForm.stats || template?.stats;
+    if (formStats && unit.baseStats) {
+      if (formStats.atk !== undefined) unit.baseStats.atk = formStats.atk;
+      if (formStats.def !== undefined) unit.baseStats.def = formStats.def;
+      if (formStats.spd !== undefined) unit.baseStats.spd = formStats.spd;
+      if (formStats.hp !== undefined) {
+        unit.baseMaxHp = formStats.hp;
+        unit.effectiveMaxHp = formStats.hp;
+        if (unit.currentHp > unit.effectiveMaxHp) {
+          unit.currentHp = unit.effectiveMaxHp;
+        }
+      }
+      if (formStats.energy !== undefined) {
+        unit.maxEnergy = formStats.energy;
+        if (unit.currentEnergy > unit.maxEnergy) {
+          unit.currentEnergy = unit.maxEnergy;
+        }
+      }
+    }
+
+    if (targetForm.abilityIds) {
+      unit.abilityIds = [...targetForm.abilityIds];
+    } else if (newFormKey === "base" && template?.abilityIds) {
+      unit.abilityIds = [...template.abilityIds];
+    }
+
+    if (targetForm.types) {
+      unit.types = [...targetForm.types];
+    } else if (newFormKey === "base" && template?.types) {
+      unit.types = [...template.types];
+    }
+
     this.syncUnitActiveMoves(unit);
 
     // Marius the Gallant's Steadfast Knight: counterattack with [Auric Lance] when an enemy switches Forms
@@ -913,6 +946,59 @@ export class BattleEngine {
       return fullDamage;
     }
 
+    // Atom (Complete) Atomic Dissolution: Type Immunity & Energy Restore
+    if (target.templateId === "atom_complete" && skill?.element && skill.element !== "None") {
+      const immuneType = target.customCounters?.atomImmuneType;
+      if (immuneType && skill.element === immuneType) {
+        this.logPassive(
+          `[Atomic Dissolution] ${target.name} is immune to [${immuneType}] damage!`
+        );
+        return 0;
+      }
+      const prevEn = target.currentEnergy;
+      target.currentEnergy = Math.min(target.maxEnergy, target.currentEnergy + 15);
+      if (target.currentEnergy > prevEn) {
+        this.logPassive(
+          `[Atomic Dissolution] ${target.name} absorbs [${skill.element}] impact and restores +15 Energy.`
+        );
+      }
+      if (target.form === "desperation") {
+        const weaknesses = target.customCounters.atomDespWeaknesses || [];
+        if (!weaknesses.includes(skill.element)) {
+          if (weaknesses.length < 10) {
+            weaknesses.push(skill.element);
+            target.customCounters.atomDespWeaknesses = weaknesses;
+            this.logPassive(
+              `[Atomic Dissolution (Desperation)] ${target.name} gains weakness to [${skill.element}] (${weaknesses.length}/10)!`
+            );
+          }
+          return 0;
+        }
+      }
+    }
+
+    // Odin Faefather (Base Form) Forefather's Brilliance: All ally damage reduced by 50%, Odin takes it instead
+    if (!isRedirectedDamage && remaining > 0 && target.templateId !== "odin_faefather") {
+      const odin = this.getLivingAlliesOf(target).find(
+        (a) => a.id !== target.id && a.templateId === "odin_faefather" && a.form === "base"
+      );
+      if (odin) {
+        const shared = Math.floor(remaining * 0.5);
+        if (shared > 0) {
+          remaining -= shared;
+          this.logPassive(
+            `[Forefather's Brilliance] ${odin.name} intercepts ${shared} damage (50%) meant for ${target.name}!`
+          );
+          this.applyCalculatedDamage(odin, shared, {
+            attacker,
+            skill,
+            isRedirectedDamage: true,
+            silentShields: true,
+          });
+        }
+      }
+    }
+
     const oldHpPct = (target.currentHp / target.effectiveMaxHp) * 100;
     let actual = Math.min(target.currentHp, remaining);
 
@@ -977,13 +1063,7 @@ export class BattleEngine {
       target.customCounters.odinTransformCooldown = 4;
       target.customCounters.odinAltTurns = 4;
       this.statusManager.applyStatus(target, target, "revive_on_death", { duration: 1 });
-      target.form = "alternate";
-      const altStats = target.forms?.alternate?.stats;
-      if (altStats) {
-        target.baseMaxHp = altStats.hp;
-        target.effectiveMaxHp = altStats.hp;
-        target.maxEnergy = altStats.energy;
-      }
+      this.transformUnitForm(target, "alternate");
       target.currentHp = target.effectiveMaxHp;
       target.currentEnergy = target.maxEnergy;
       this.extraTurnQueue.unshift(target.id);
@@ -1270,6 +1350,31 @@ export class BattleEngine {
   handleUnitDeath(target, killer) {
     if (target._deathHandled && target.currentHp <= 0) return;
 
+    // Odin Faefather (Alternate Form): Forefather's Judgement — AoE damage + guaranteed Stun + revert to Base Form
+    if (target.templateId === "odin_faefather" && target.form === "alternate") {
+      this.logPassive(
+        `[Forefather's Judgement] ${target.name} unleashes Judgement upon all enemies and reverts to Base Form!`
+      );
+      const atkVal = this.getEffectiveStats(target).atk;
+      for (const enemy of this.getLivingEnemiesOf(target)) {
+        this.applyCalculatedDamage(enemy, atkVal, {
+          attacker: target,
+          bypassShieldsAndBlocks: false,
+          sourceLabel: "Forefather's Judgement",
+        });
+        if (enemy.currentHp > 0) {
+          this.statusManager.applyStatus(target, enemy, "stun", {
+            duration: 1,
+            guaranteed: true,
+          });
+        }
+      }
+      this.transformUnitForm(target, "base");
+      target.currentHp = Math.max(1, Math.round(target.effectiveMaxHp * 0.5));
+      target._deathHandled = false;
+      return;
+    }
+
     // Atom (Complete) multi-phase transitions
     if (target.templateId === "atom_complete" && target.form !== "desperation") {
       const nextPhase =
@@ -1278,15 +1383,9 @@ export class BattleEngine {
           : target.form === "phase2"
           ? "phase3"
           : "desperation";
-      target.form = nextPhase;
-      const pStats = target.forms?.[nextPhase]?.stats;
-      if (pStats) {
-        target.baseMaxHp = pStats.hp;
-        target.effectiveMaxHp = pStats.hp;
-        target.maxEnergy = pStats.energy;
-        target.currentHp = pStats.hp;
-        target.currentEnergy = pStats.energy;
-      }
+      this.transformUnitForm(target, nextPhase);
+      target.currentHp = target.effectiveMaxHp;
+      target.currentEnergy = target.maxEnergy;
       target._deathHandled = false;
       this.logPassive(
         `[Atomic Dissolution] ${target.name} shifts into ${target.forms?.[nextPhase]?.name || nextPhase}!`
@@ -1298,6 +1397,7 @@ export class BattleEngine {
             u.currentHp = 0;
           }
         }
+        target.customCounters.atomDespWeaknesses = [];
         target.forcedNextSkillId = "atom_complete_fusion";
       }
       return;
@@ -1701,6 +1801,105 @@ export class BattleEngine {
       for (const ab of this.getActiveAbilities(unit)) {
         if (typeof ab.onTurnStart === "function") {
           ab.onTurnStart({ unit, isExtraTurn, engine: this });
+        }
+      }
+
+      // Odin Faefather global 9-turn Buff Spread / Debuff Spread & 4-turn Alternate Form revert
+      if (!isExtraTurn && this.turnNumber > 0 && this.turnNumber % 9 === 0) {
+        const odins = this.units.filter(
+          (u) => u.templateId === "odin_faefather" && u.currentHp > 0
+        );
+        for (const odin of odins) {
+          if (odin.form === "base") {
+            const allies = this.getLivingAlliesOf(odin);
+            const allBuffs = [];
+            for (const a of allies) {
+              for (const s of a.statuses) {
+                if (s.category === "buff" && !allBuffs.some((b) => b.id === s.id)) {
+                  allBuffs.push(s);
+                }
+              }
+            }
+            for (const a of allies) {
+              for (const b of allBuffs) {
+                if (!this.statusManager.hasStatus(a, b.id)) {
+                  this.statusManager.applyStatus(odin, a, b.id, {
+                    duration: b.duration || 2,
+                    silent: true,
+                  });
+                }
+              }
+            }
+            this.logPassive(
+              `[Forefather's Brilliance] ${odin.name} triggers [Buff Spread] across all allies!`
+            );
+          } else if (odin.form === "alternate") {
+            const enemies = this.getLivingEnemiesOf(odin);
+            const allDebuffs = [];
+            for (const e of enemies) {
+              for (const s of e.statuses) {
+                if (s.category === "debuff" && !allDebuffs.some((d) => d.id === s.id)) {
+                  allDebuffs.push(s);
+                }
+              }
+            }
+            for (const e of enemies) {
+              for (const d of allDebuffs) {
+                if (!this.statusManager.hasStatus(e, d.id)) {
+                  this.statusManager.applyStatus(odin, e, d.id, {
+                    duration: d.duration || 2,
+                    silent: true,
+                  });
+                }
+              }
+            }
+            this.logPassive(
+              `[Forefather's Judgement] ${odin.name} triggers [Debuff Spread] across all enemies!`
+            );
+          }
+        }
+      }
+
+      if (unit.templateId === "odin_faefather" && unit.form === "alternate" && !isExtraTurn) {
+        unit.customCounters.odinAltTurns = (unit.customCounters.odinAltTurns ?? 4) - 1;
+        if (unit.customCounters.odinAltTurns <= 0) {
+          this.logPassive(
+            `[Forefather's Judgement] ${unit.name}'s Alternate Form ends — unleashes Judgement and reverts to Base Form!`
+          );
+          const atkVal = this.getEffectiveStats(unit).atk;
+          for (const enemy of this.getLivingEnemiesOf(unit)) {
+            this.applyCalculatedDamage(enemy, atkVal, {
+              attacker: unit,
+              sourceLabel: "Forefather's Judgement",
+            });
+            if (enemy.currentHp > 0) {
+              this.statusManager.applyStatus(unit, enemy, "stun", {
+                duration: 1,
+                guaranteed: true,
+              });
+            }
+          }
+          this.transformUnitForm(unit, "base");
+        }
+      }
+
+      // Atom (Complete): rotate type immunity at the start of any turn
+      const atoms = this.units.filter(
+        (u) => u.templateId === "atom_complete" && u.currentHp > 0
+      );
+      for (const atom of atoms) {
+        const typesPool = atom.customCounters?.atomEnemyTypes || [];
+        if (typesPool.length === 0) {
+          for (const e of this.getLivingEnemiesOf(atom)) {
+            for (const t of e.types || []) {
+              if (t && !typesPool.includes(t)) typesPool.push(t);
+            }
+          }
+          atom.customCounters.atomEnemyTypes = typesPool;
+        }
+        if (typesPool.length > 0 && atom.form !== "desperation") {
+          atom.customCounters.atomImmuneType =
+            typesPool[Math.floor(this.rng() * typesPool.length)];
         }
       }
       const item = this.getActiveItem(unit);

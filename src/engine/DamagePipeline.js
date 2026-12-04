@@ -128,6 +128,14 @@ export class DamagePipeline {
       rawDamage *= 0.5;
     }
 
+    // Thor Faehammer's Guardian of Asgard: +3% damage per hit landed (up to 30% / 60%)
+    if (
+      attacker.templateId === "thor_faehammer" &&
+      (attacker.customCounters?.thorDamageBoostPct || 0) > 0
+    ) {
+      rawDamage *= 1 + attacker.customCounters.thorDamageBoostPct / 100;
+    }
+
     // Cap skills that scale off ENEMY MAX HP against Almighty Immunity bosses (e.g. For One is Holy)
     if (
       this.engine.hasAbilityFlag(target, "capEnemyMaxHpScalingPct") &&
