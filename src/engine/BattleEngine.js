@@ -7,8 +7,8 @@
  */
 
 import { Registry } from "./Registry.js";
-import { StatusManager } from "./StatusManager.js?v=17";
-import { DamagePipeline } from "./DamagePipeline.js?v=17";
+import { StatusManager } from "./StatusManager.js?v=18";
+import { DamagePipeline } from "./DamagePipeline.js?v=18";
 
 function createSeededRng(seed = Date.now()) {
   let a = seed >>> 0;
