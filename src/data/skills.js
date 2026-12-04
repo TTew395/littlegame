@@ -3294,15 +3294,18 @@ export const SKILL_LIST = [
     element: "Fighting",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 20,
     accuracy: 80,
+    isBasicMove: true,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 1.5,
-    ignoreBuffs: ["shield", "strengthen", "def_up", "block_damage", "stone_skin"],
+    bypassShieldsAndBlocks: true,
     formulaText: "1.5 x ATK (Ignores Shield, Strengthen, Increase DEF, Block Damage, Stone Skin)",
     description:
       "Attacks one enemy. Ignores [Shield], [Strengthen], [Increase DEF], [Block Damage], and [Stone Skin] buffs.",
+    computeRawHit({ stats }) {
+      return 1.5 * stats.atk;
+    },
   },
   {
     id: "blackfeather_barrage",
@@ -3310,18 +3313,22 @@ export const SKILL_LIST = [
     element: "Air",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 40,
     accuracy: 70,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 2.0,
     formulaText: "2.0 x ATK AoE + 30% [Decrease SPD] (2T)",
     description:
       "Attacks all enemies. Places a 30% [Decrease SPD] debuff on all enemies for 2 turns.",
-    afterHit({ attacker, target, engine }) {
-      engine.statusManager.applyStatus(attacker, target, "spd_down", {
-        duration: 2,
-      });
+    computeRawHit({ stats }) {
+      return 2.0 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "spd_down", {
+          duration: 2,
+        });
+      }
     },
   },
   {
@@ -3330,21 +3337,26 @@ export const SKILL_LIST = [
     element: "Air",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 60,
     accuracy: 80,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 2.5,
-    ignoreDefPct: 0.5,
-    ignoreBuffs: ["shield", "strengthen", "def_up", "block_damage", "unkillable", "stone_skin"],
+    bypassShieldsAndBlocks: true,
+    bypassUnkillable: true,
     blockReviveOnKill: true,
     formulaText: "2.5 x ATK (Steals Buffs, Ignores 50% DEF & Defensive Buffs, Block Revive)",
     description:
       "Attacks one enemy. Ignores [Shield], [Strengthen], [Increase DEF], [Block Damage], [Unkillable], and [Stone Skin] buffs, as well as 50% of target DEF. Before attacking, steals all buffs from the target. Enemies killed by this skill cannot be revived.",
-    beforeAttack({ attacker, target, engine }) {
+    getIgnoreDefPct() {
+      return 0.5;
+    },
+    onBeforeAttack({ attacker, target, engine }) {
       if (target) {
         engine.statusManager.stealBuffs(attacker, target, 99);
       }
+    },
+    computeRawHit({ stats }) {
+      return 2.5 * stats.atk;
     },
   },
   {
@@ -3404,15 +3416,28 @@ export const SKILL_LIST = [
     element: "Space",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 60,
     accuracy: 100,
     undodgeable: true,
     targetType: "single_enemy",
-    scalingStat: "enemyMaxHp",
-    multiplier: 0.1,
     formulaText: "0.1 x ENEMY MAX HP (Undodgeable, Revives Ally on Kill)",
     description:
       "Attacks one enemy, dealing 10% of their MAX HP as damage (or DEF-proportional damage if DEF^2 exceeds ATK and HP <= DEF^2 on non-bosses). If an enemy is killed by this skill, revives a random ally with 50% HP and 50% Energy. Asgardian Allegiance (1 Asgard Ally): Ignores DEF.",
+    getIgnoreDefPct({ attacker, engine }) {
+      const asgardCount = engine
+        .getLivingAlliesOf(attacker)
+        .filter((a) => a.id !== attacker.id && a.isAsgardAlly).length;
+      return asgardCount >= 1 ? 1.0 : 0;
+    },
+    computeRawHit({ target, engine }) {
+      const tStats = engine.getEffectiveStats(target);
+      const defSq = tStats.def * tStats.def;
+      if (!target.isBoss && defSq > tStats.atk && target.effectiveMaxHp <= defSq) {
+        return 1.5 * tStats.def;
+      }
+      return 0.1 * target.effectiveMaxHp;
+    },
     onKill({ attacker, engine }) {
       const deadAllies = engine.units.filter(
         (u) => u.teamId === attacker.teamId && u.currentHp <= 0 && !u.cannotBeRevived
@@ -3478,16 +3503,21 @@ export const SKILL_LIST = [
     element: "Time",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 20,
     accuracy: 80,
+    isBasicMove: true,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 1.5,
-    ignoreDefPct: 0.25,
     lifestealPct: 1.0,
     formulaText: "1.5 x ATK (Ignores 25% DEF, 100% Lifesteal)",
     description:
       "Attacks one enemy, ignoring 25% of target DEF and healing by 100% of damage dealt. When attacking out of turn, attacks all enemies instead for 50% of normal damage.",
+    getIgnoreDefPct() {
+      return 0.25;
+    },
+    computeRawHit({ stats }) {
+      return 1.5 * stats.atk;
+    },
   },
   {
     id: "sunder_the_heavens",
@@ -3495,15 +3525,17 @@ export const SKILL_LIST = [
     element: "Time",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 40,
     accuracy: 70,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 1.0,
     formulaText: "1.0 x ATK AoE (+1 Hit if <50% HP) + [Shield] (50% DMG)",
     description:
       "Attacks all enemies. Places an extra hit if the target has under 50% HP after the first hit. Places a [Shield] buff on this character equal to 50% of the damage dealt.",
-    afterHit({ attacker, totalDamage, engine }) {
+    computeRawHit({ stats }) {
+      return 1.0 * stats.atk;
+    },
+    onAfterHit({ attacker, totalDamage, engine }) {
       if (totalDamage > 0) {
         const shieldVal = Math.max(1, Math.round(totalDamage * 0.5));
         attacker.shieldHp = (attacker.shieldHp || 0) + shieldVal;
@@ -3517,16 +3549,20 @@ export const SKILL_LIST = [
     element: "Time",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 60,
     accuracy: 80,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 1.0,
-    ignoreDefPct: 1.0,
     formulaText: "1.0 x ATK AoE (Ignores 100% DEF, Transfers Ally Debuffs) + [Counterattack] (2T)",
     description:
       "Attacks all enemies, ignoring 100% of target DEF. Transfers all debuffs from all allies onto the initial target, then deals 10% of the original attack per debuff transferred to all other enemies. Places a [Counterattack] buff on this character for 2 turns.",
-    afterHit({ attacker, engine }) {
+    getIgnoreDefPct() {
+      return 1.0;
+    },
+    computeRawHit({ stats }) {
+      return 1.0 * stats.atk;
+    },
+    onAfterHit({ attacker, engine }) {
       engine.statusManager.applyStatus(attacker, attacker, "counterattack", { duration: 2 });
     },
   },
@@ -3536,18 +3572,22 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 40,
     accuracy: 100,
     undodgeable: true,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 2.0,
-    ignoreDefPct: 0.5,
-    ignoreBuffs: ["shield", "block_damage", "stone_skin"],
+    bypassShieldsAndBlocks: true,
     blockReviveOnKill: true,
     formulaText: "2.0 x ATK (Undodgeable, Ignores 50% DEF & Defensive Buffs, Block Revive)",
     description:
       "Attacks one enemy, ignoring [Shield], [Block Damage], and [Stone Skin] buffs as well as 50% of target DEF. Enemies killed cannot be revived. Whenever an enemy is revived, instantly uses this skill against them. Asgardian Allegiance (1 Asgard Ally): Ignores [Unkillable] buffs.",
+    getIgnoreDefPct() {
+      return 0.5;
+    },
+    computeRawHit({ stats }) {
+      return 2.0 * stats.atk;
+    },
   },
 
   // ==========================================================
@@ -3561,15 +3601,17 @@ export const SKILL_LIST = [
     stab: false,
     energyCost: 15,
     accuracy: 70,
+    isBasicMove: true,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 0.8,
     hits: 2,
     formulaText: "0.8 x ATK x 2 (50% Remove Random Buff per Hit)",
     description:
       "Attacks one enemy 2 times. Each hit has a 50% chance of removing a random buff from the target.",
-    onHit({ target, engine }) {
-      if (engine.rng() < 0.5) {
+    computeRawHit({ stats }) {
+      return 0.8 * stats.atk;
+    },
+    onEachHit({ target, engine }) {
+      if (target.currentHp > 0 && engine.rng() < 0.5) {
         engine.statusManager.removeBuffs(target, 1);
       }
     },
@@ -3580,15 +3622,18 @@ export const SKILL_LIST = [
     element: "Electric",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 40,
     accuracy: 60,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 1.5,
-    ignoreBuffs: ["unkillable", "block_damage"],
+    bypassShieldsAndBlocks: true,
+    bypassUnkillable: true,
     formulaText: "1.5 x ATK Chain (+25% DMG per Bounce, Ignores Unkillable & Block Damage)",
     description:
       "Attacks the initially selected enemy, then attacks all other enemies in a random order. Each subsequent hit deals 25% more damage (stacks up to 100%). Ignores [Unkillable] and [Block Damage] buffs.",
+    computeRawHit({ stats }) {
+      return 1.5 * stats.atk;
+    },
   },
   {
     id: "hammer_of_heaven",
@@ -3596,18 +3641,30 @@ export const SKILL_LIST = [
     element: "Electric",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 60,
     accuracy: 70,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 2.0,
     formulaText: "+50% Ally DMG (2T) + 2.0 x ATK AoE",
     description:
       "Increases the damage dealt by all allies by 50% for 2 turns, then attacks all enemies. Asgardian Allegiance (1 Asgard Ally): Ignores 5% of each target's DEF for each buff on this character.",
-    beforeAttack({ attacker, engine }) {
+    getIgnoreDefPct({ attacker, engine }) {
+      const asgardCount = engine
+        .getLivingAlliesOf(attacker)
+        .filter((a) => a.id !== attacker.id && a.isAsgardAlly).length;
+      if (asgardCount >= 1) {
+        const buffCount = attacker.statuses.filter((s) => s.category === "buff").length;
+        return Math.min(1, buffCount * 0.05);
+      }
+      return 0;
+    },
+    onBeforeAttack({ attacker, engine }) {
       for (const ally of engine.getLivingAlliesOf(attacker)) {
         engine.statusManager.applyStatus(attacker, ally, "dmg_boost_50", { duration: 2 });
       }
+    },
+    computeRawHit({ stats }) {
+      return 2.0 * stats.atk;
     },
   },
   {
@@ -3616,21 +3673,25 @@ export const SKILL_LIST = [
     element: "Electric",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 50,
     accuracy: 80,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 1.5,
     formulaText: "60% [Decrease DEF] (2T) + 1.5 x ATK AoE + 30% [Decrease SPD] (2T)",
     description:
       "Places a 60% [Decrease DEF] debuff on all enemies for 2 turns, then attacks all enemies and places a 30% [Decrease SPD] debuff for 2 turns.",
-    beforeAttack({ attacker, engine }) {
+    onBeforeAttack({ attacker, engine }) {
       for (const enemy of engine.getLivingEnemiesOf(attacker)) {
         engine.statusManager.applyStatus(attacker, enemy, "def_down", { duration: 2 });
       }
     },
-    afterHit({ attacker, target, engine }) {
-      engine.statusManager.applyStatus(attacker, target, "spd_down", { duration: 2 });
+    computeRawHit({ stats }) {
+      return 1.5 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "spd_down", { duration: 2 });
+      }
     },
   },
 
@@ -3645,13 +3706,15 @@ export const SKILL_LIST = [
     stab: true,
     energyCost: 20,
     accuracy: 80,
+    isBasicMove: true,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 0.4,
     hits: 4,
     formulaText: "0.4 x ATK x 4 Random Hits (Repeats vs [Rapid Fusion])",
     description:
       "Attacks four times at random. If the target is under a [Rapid Fusion] debuff, repeats this attack against them.",
+    computeRawHit({ stats }) {
+      return 0.4 * stats.atk;
+    },
   },
   {
     id: "atom_rapid_nucleation_p1",
@@ -3659,15 +3722,19 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 40,
     accuracy: 80,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 0.5,
     formulaText: "0.5 x ATK AoE + -50% Turn Meter",
     description: "Attacks all enemies and delays their actions by 50%.",
-    afterHit({ target, engine }) {
-      engine.modifyTurnMeter(target, -0.5);
+    computeRawHit({ stats }) {
+      return 0.5 * stats.atk;
+    },
+    onAfterHit({ target, engine }) {
+      if (target.currentHp > 0) {
+        engine.modifyTurnMeter(target, -0.5);
+      }
     },
   },
   {
@@ -3676,16 +3743,20 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 60,
     accuracy: 70,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 1.5,
     formulaText: "1.5 x ATK + [Rapid Fusion] (2T) + AoE",
     description:
       "Attacks one enemy, then attacks all enemies. Places a [Rapid Fusion] debuff on the initial target for 2 turns.",
-    afterHit({ attacker, target, engine }) {
-      engine.statusManager.applyStatus(attacker, target, "rapid_fusion", { duration: 2 });
+    computeRawHit({ stats }) {
+      return 1.5 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "rapid_fusion", { duration: 2 });
+      }
     },
   },
   {
@@ -3694,15 +3765,19 @@ export const SKILL_LIST = [
     element: "Chaos",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 90,
     accuracy: 80,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 2.0,
-    ignoreDefPct: 0.5,
     formulaText: "2.0 x ATK Individual Hits (Ignores 50% DEF on Type Match)",
     description:
       "Attacks all enemies individually (non-AoE). Randomly chooses a target's type for each hit; deals double damage and ignores 50% DEF on type match.",
+    getIgnoreDefPct() {
+      return 0.5;
+    },
+    computeRawHit({ stats }) {
+      return 2.0 * stats.atk;
+    },
   },
   {
     id: "atom_nucleosynthesis_p2",
@@ -3710,13 +3785,16 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 20,
     accuracy: 70,
+    isBasicMove: true,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 0.5,
     formulaText: "0.5 x ATK AoE",
     description: "Attacks all enemies. Deals 50% reduced damage to targets whose type Atom is weak against.",
+    computeRawHit({ stats }) {
+      return 0.5 * stats.atk;
+    },
   },
   {
     id: "atom_rapid_nucleation_p2",
@@ -3724,16 +3802,20 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 50,
     accuracy: 70,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 1.0,
     formulaText: "1.0 x ATK Individual Hits + [Illwish Nucleation] (2T)",
     description:
       "Attacks all enemies individually and applies [Illwish Nucleation] to all targets for 2 turns.",
-    afterHit({ attacker, target, engine }) {
-      engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+    computeRawHit({ stats }) {
+      return 1.0 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+      }
     },
   },
   {
@@ -3745,12 +3827,13 @@ export const SKILL_LIST = [
     energyCost: 80,
     accuracy: 60,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 0.4,
     hits: 5,
     formulaText: "0.4 x ATK x 5 Random Hits (Detonates [Illwish Nucleation])",
     description:
       "Attacks five times at random, prioritizing unhit enemies. If the target has [Illwish Nucleation], instantly detonates it.",
+    computeRawHit({ stats }) {
+      return 0.4 * stats.atk;
+    },
   },
   {
     id: "atom_antiprotonic_nucleocombination",
@@ -3758,17 +3841,22 @@ export const SKILL_LIST = [
     element: "Chaos",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 150,
     accuracy: 100,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 2.0,
-    ignoreDefPct: 1.0,
-    ignoreBuffs: ["shield", "strengthen", "unkillable", "block_damage"],
+    bypassShieldsAndBlocks: true,
+    bypassUnkillable: true,
     formulaText: "2.0 x ATK (Ignores DEF & Defensive Buffs, Guaranteed [Stun] 1T)",
     description:
       "Attacks one enemy, ignoring DEF, [Shield], [Strengthen], [Unkillable], and [Block Damage] buffs. If the target survives, places a guaranteed [Stun] debuff for 1 turn.",
-    afterHit({ attacker, target, engine }) {
+    getIgnoreDefPct() {
+      return 1.0;
+    },
+    computeRawHit({ stats }) {
+      return 2.0 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
       if (target.currentHp > 0) {
         engine.statusManager.applyStatus(attacker, target, "stun", {
           duration: 1,
@@ -3783,13 +3871,16 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 20,
     accuracy: 80,
+    isBasicMove: true,
     targetType: "single_enemy",
-    scalingStat: "atk",
-    multiplier: 1.0,
     formulaText: "1.0 x ATK (Repeats if Non-Weakness)",
     description: "Attacks one enemy. Repeats the attack if the target's type is not one of Atom's weaknesses.",
+    computeRawHit({ stats }) {
+      return 1.0 * stats.atk;
+    },
   },
   {
     id: "atom_rapid_nucleation_p3",
@@ -3800,17 +3891,20 @@ export const SKILL_LIST = [
     energyCost: 40,
     accuracy: 70,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 0.8,
     hits: 2,
     formulaText: "0.8 x ATK x 2 AoE ([Illwish Nucleation] + 50% Energy Steal)",
     description:
       "Attacks all enemies 2 times. The first hit places [Illwish Nucleation] for 2 turns; the second hit steals 50% of each target's Energy (reduced by 10% per weakness Atom has).",
-    afterHit({ attacker, target, engine }) {
-      engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
-      const steal = Math.round(target.currentEnergy * 0.5);
-      target.currentEnergy = Math.max(0, target.currentEnergy - steal);
-      attacker.currentEnergy = Math.min(attacker.maxEnergy, attacker.currentEnergy + steal);
+    computeRawHit({ stats }) {
+      return 0.8 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+        const steal = Math.round(target.currentEnergy * 0.5);
+        target.currentEnergy = Math.max(0, target.currentEnergy - steal);
+        attacker.currentEnergy = Math.min(attacker.maxEnergy, attacker.currentEnergy + steal);
+      }
     },
   },
   {
@@ -3840,17 +3934,23 @@ export const SKILL_LIST = [
     element: "Chaos",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 0,
     accuracy: 100,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 4.0,
-    ignoreDefPct: 1.0,
     formulaText: "4.0 x ATK AoE (Ignores 100% DEF, Detonates [Illwish Nucleation])",
     description:
       "Attacks all enemies, ignoring 100% DEF. Detonates all existing [Illwish Nucleation] debuffs and applies [Illwish Nucleation] for 2 turns to enemies without it.",
-    afterHit({ attacker, target, engine }) {
-      engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+    getIgnoreDefPct() {
+      return 1.0;
+    },
+    computeRawHit({ stats }) {
+      return 4.0 * stats.atk;
+    },
+    onAfterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+      }
     },
   },
   {
@@ -3859,16 +3959,20 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: true,
+    hits: 1,
     energyCost: 0,
     accuracy: 100,
     undodgeable: true,
     targetType: "all_enemies",
-    scalingStat: "enemyMaxHp",
-    multiplier: 1.0,
-    ignoreDefPct: 1.0,
     formulaText: "100% ENEMY MAX HP AoE (Undodgeable, Ignores DEF)",
     description:
       "After one turn, attacks all enemies for 100% of their MAX HP, ignoring DEF. Reduced by 5% damage and 10% DEF ignore per weakness Atom has, plus 1 flat damage per 10 damage dealt to Atom.",
+    getIgnoreDefPct() {
+      return 1.0;
+    },
+    computeRawHit({ target }) {
+      return target.effectiveMaxHp;
+    },
   },
   {
     id: "uncertainty_of_movement",
@@ -3902,13 +4006,16 @@ export const SKILL_LIST = [
     element: "None",
     category: "Ranged",
     stab: false,
+    hits: 1,
     energyCost: 30,
     accuracy: null,
+    isBasicMove: true,
     targetType: "all_enemies",
-    scalingStat: "atk",
-    multiplier: 1.0,
     formulaText: "1.0 x ATK AoE",
     description: "Attacks all enemies.",
+    computeRawHit({ stats }) {
+      return 1.0 * stats.atk;
+    },
   },
 ];
 
