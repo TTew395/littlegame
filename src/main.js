@@ -82,6 +82,14 @@ export const BOSS_ENCOUNTERS = [
     summary: "Hatred Incarnate (10% Lifesteal + True DMG vs Leech), Vessel of Hate -> God's Pure Force.",
     enemyTeam: [{ characterId: "gabriel_apostate_of_hate" }],
   },
+  {
+    id: "raid_atom",
+    bossId: "atom_complete",
+    name: "Atom (Complete)",
+    recommended: "5 Characters Recommended",
+    summary: "G-Class Anomaly (4 Phases), Atomic Dissolution Type Immunity & Weaknesses, Electronuclei.",
+    enemyTeam: [{ characterId: "atom_complete" }],
+  },
 ];
 
 class GameApp {
@@ -915,6 +923,11 @@ class GameApp {
     if (unit.templateId === "cosmic_engineer" && (c.engineerTurnsStacks || 0) > 0) {
       badges.push(
         `<span class="mechanic-badge">Engineer of Legend: +${c.engineerTurnsStacks}% Stats (${c.engineerTurnsStacks}/10)</span>`
+      );
+    }
+    if (unit.templateId === "thor_faehammer" && (c.thorDamageBoostPct || 0) > 0) {
+      badges.push(
+        `<span class="mechanic-badge">Guardian of Asgard: +${c.thorDamageBoostPct}% DMG</span>`
       );
     }
     if (unit.templateId === "predator") {

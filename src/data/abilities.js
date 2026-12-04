@@ -773,6 +773,75 @@ export const ABILITY_LIST = [
       }
     },
   },
+  {
+    id: "glinting_savior",
+    name: "Glinting Savior",
+    description:
+      "Whenever an ally receives a fatal hit, this character receives the damage instead. Can occur once every 4 turns that this character takes. This character cannot be killed by this ability.",
+    onBattleStart({ unit }) {
+      unit.customCounters.glintingSaviorCooldown = 0;
+    },
+    onTurnStart({ unit }) {
+      if ((unit.customCounters?.glintingSaviorCooldown || 0) > 0) {
+        unit.customCounters.glintingSaviorCooldown -= 1;
+      }
+    },
+  },
+  {
+    id: "forefathers_brilliance",
+    name: "Forefather's Brilliance",
+    description:
+      "Every 9 turns taken between all allies and enemies, applies a [Buff Spread] effect, equalizing all buffs across all allies. All damage received by all allies is reduced by 50%; this character receives that damage instead. Upon receiving a fatal blow (4-turn cooldown in this form), preempts the hit, places [Revive on Death] for 1 turn, swaps to Alternate Form, grants an Instant Turn, and fully heals and restores energy. Asgardian Allegiance (1 Asgard Ally): Increases damage dealt by all allies by 20% for 2 turns whenever this character receives a fatal hit.",
+    onBattleStart({ unit }) {
+      unit.customCounters.odinGlobalTurnCount = 0;
+      unit.customCounters.odinTransformCooldown = 0;
+    },
+  },
+  {
+    id: "forefathers_judgement",
+    name: "Forefather's Judgement",
+    description:
+      "After 4 turns, or when this character is killed, deals an instance of damage to all enemies, transforms back into Base Form, and places a [Stun] debuff on them for 1 turn (cannot be resisted or blocked). Every 9 turns taken by all allies and enemies, applies a [Debuff Spread] effect across the enemy team. When attacking out of turn, ignore DEF is increased by 50% (additive). Asgardian Allegiance (1 Asgard Ally): Allies attacking out of turn deal 10% more damage. (2 Asgard Allies): Allied out-of-turn attacks cannot be evaded, and their debuffs and instant effects cannot be blocked.",
+  },
+  {
+    id: "guardian_of_asgard",
+    name: "Guardian of Asgard",
+    description:
+      "For each hit landed, increases the damage dealt by this character's next attacks by 3% (stacks up to 30%). Upon reaching the cap, instantly activates Sky Rupture and resets the damage boost to 0%. Asgardian Allegiance (1 Asgard Ally): Damage increase can stack up to 60%.",
+    onBattleStart({ unit }) {
+      unit.customCounters.thorDamageBoostPct = 0;
+    },
+  },
+  {
+    id: "atomic_dissolution",
+    name: "Atomic Dissolution",
+    description:
+      "At the start of battle, records all enemy types and becomes immune to one random type among them (rotates at the start of any turn). Whenever Atom is attacked by a non-immune type, restores 15 Energy to Atom.",
+  },
+  {
+    id: "atomic_dissolution_p2",
+    name: "Atomic Dissolution (Part 2)",
+    description:
+      "Records all enemy types, rotating immunity to one type each turn and restoring 15 Energy when hit by non-immune types. Randomly picks one other type to be weak against. Each attack increases Atom's next attack damage by 10% (stacking); removed when hit by a weakness type.",
+  },
+  {
+    id: "atomic_dissolution_p3",
+    name: "Atomic Dissolution (Complete)",
+    description:
+      "Rotates type immunity, restores 15 Energy on non-immune hits, and stacks +10% damage per attack (reset by weakness hits). Receives 80% less damage from all non-weakness types (cannot be bypassed). At phase start, summons one Electronucleus per enemy.",
+  },
+  {
+    id: "atomic_dissolution_desp",
+    name: "Atomic Dissolution (Desperation)",
+    description:
+      "Uses Complete Fusion before any enemy takes a turn. Dispels all weaknesses; gains the weakness type of any skill that attacks it (max 10). Receives no damage from attacks whose type it is not weak to.",
+  },
+  {
+    id: "electron_uncertainty",
+    name: "Electron Uncertainty (Complete)",
+    description:
+      "Upon spawning, absorbs one random type weakness from Atom and takes 200% damage from that type. When killed, adds the killing attack's type to Atom. Acts when Atom acts and is destroyed when Atom exits Complete phase.",
+  },
 ];
 
 export function registerAllAbilities() {

@@ -3284,6 +3284,632 @@ export const SKILL_LIST = [
       }
     },
   },
+
+  // ==========================================================
+  // SHADOWTHIEF NAIS SKILLS
+  // ==========================================================
+  {
+    id: "allpiercer",
+    name: "Allpiercer",
+    element: "Fighting",
+    category: "Ranged",
+    stab: false,
+    energyCost: 20,
+    accuracy: 80,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 1.5,
+    ignoreBuffs: ["shield", "strengthen", "def_up", "block_damage", "stone_skin"],
+    formulaText: "1.5 x ATK (Ignores Shield, Strengthen, Increase DEF, Block Damage, Stone Skin)",
+    description:
+      "Attacks one enemy. Ignores [Shield], [Strengthen], [Increase DEF], [Block Damage], and [Stone Skin] buffs.",
+  },
+  {
+    id: "blackfeather_barrage",
+    name: "Blackfeather Barrage",
+    element: "Air",
+    category: "Ranged",
+    stab: true,
+    energyCost: 40,
+    accuracy: 70,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 2.0,
+    formulaText: "2.0 x ATK AoE + 30% [Decrease SPD] (2T)",
+    description:
+      "Attacks all enemies. Places a 30% [Decrease SPD] debuff on all enemies for 2 turns.",
+    afterHit({ attacker, target, engine }) {
+      engine.statusManager.applyStatus(attacker, target, "spd_down", {
+        duration: 2,
+      });
+    },
+  },
+  {
+    id: "thiefs_omen",
+    name: "Thief's Omen",
+    element: "Air",
+    category: "Ranged",
+    stab: true,
+    energyCost: 60,
+    accuracy: 80,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 2.5,
+    ignoreDefPct: 0.5,
+    ignoreBuffs: ["shield", "strengthen", "def_up", "block_damage", "unkillable", "stone_skin"],
+    blockReviveOnKill: true,
+    formulaText: "2.5 x ATK (Steals Buffs, Ignores 50% DEF & Defensive Buffs, Block Revive)",
+    description:
+      "Attacks one enemy. Ignores [Shield], [Strengthen], [Increase DEF], [Block Damage], [Unkillable], and [Stone Skin] buffs, as well as 50% of target DEF. Before attacking, steals all buffs from the target. Enemies killed by this skill cannot be revived.",
+    beforeAttack({ attacker, target, engine }) {
+      if (target) {
+        engine.statusManager.stealBuffs(attacker, target, 99);
+      }
+    },
+  },
+  {
+    id: "collapsing_swarm",
+    name: "Collapsing Swarm",
+    element: "Air",
+    category: "Status",
+    stab: true,
+    energyCost: 40,
+    accuracy: null,
+    targetType: "self",
+    formulaText: "[Taunt] (2T) + [Block Damage] (1T)",
+    description:
+      "Places a [Taunt] buff on this character for 2 turns and a [Block Damage] buff on them for 1 turn.",
+    execute({ attacker, engine }) {
+      engine.log(
+        `[Collapsing Swarm] ${attacker.name} gains [Taunt] (2T) and [Block Damage] (1T)!`,
+        "special",
+        { isSkill: true }
+      );
+      engine.statusManager.applyStatus(attacker, attacker, "taunt", { duration: 2 });
+      engine.statusManager.applyStatus(attacker, attacker, "block_damage", { duration: 1 });
+    },
+  },
+
+  // ==========================================================
+  // ODIN FAEFATHER (BASE FORM) SKILLS
+  // ==========================================================
+  {
+    id: "storm_of_the_heavens",
+    name: "Storm of the Heavens",
+    element: "Space",
+    category: "Ranged",
+    stab: true,
+    energyCost: 40,
+    accuracy: 70,
+    targetType: "all_enemies",
+    formulaText: "Remove All Buffs + [Stun] (1T) + 60% [Decrease DEF] (2T)",
+    description:
+      "Removes all buffs from all enemies, then places a [Stun] debuff for 1 turn and a 60% [Decrease DEF] debuff for 2 turns.",
+    execute({ attacker, engine }) {
+      engine.log(
+        `[Storm of the Heavens] ${attacker.name} strips all enemy buffs and calls down lightning!`,
+        "special",
+        { isSkill: true }
+      );
+      for (const enemy of engine.getLivingEnemiesOf(attacker)) {
+        engine.statusManager.removeBuffs(enemy, 99);
+        engine.statusManager.applyStatus(attacker, enemy, "stun", { duration: 1 });
+        engine.statusManager.applyStatus(attacker, enemy, "def_down", { duration: 2 });
+      }
+    },
+  },
+  {
+    id: "asgardian_wrath",
+    name: "Asgardian Wrath",
+    element: "Space",
+    category: "Ranged",
+    stab: true,
+    energyCost: 60,
+    accuracy: 100,
+    undodgeable: true,
+    targetType: "single_enemy",
+    scalingStat: "enemyMaxHp",
+    multiplier: 0.1,
+    formulaText: "0.1 x ENEMY MAX HP (Undodgeable, Revives Ally on Kill)",
+    description:
+      "Attacks one enemy, dealing 10% of their MAX HP as damage (or DEF-proportional damage if DEF^2 exceeds ATK and HP <= DEF^2 on non-bosses). If an enemy is killed by this skill, revives a random ally with 50% HP and 50% Energy. Asgardian Allegiance (1 Asgard Ally): Ignores DEF.",
+    onKill({ attacker, engine }) {
+      const deadAllies = engine.units.filter(
+        (u) => u.teamId === attacker.teamId && u.currentHp <= 0 && !u.cannotBeRevived
+      );
+      if (deadAllies.length > 0) {
+        const chosen = deadAllies[Math.floor(engine.rng() * deadAllies.length)];
+        chosen.currentHp = Math.max(1, Math.round(chosen.effectiveMaxHp * 0.5));
+        chosen.currentEnergy = Math.round(chosen.maxEnergy * 0.5);
+        engine.logPassive(
+          `[Asgardian Wrath] ${chosen.name} is revived with 50% HP and 50% Energy!`
+        );
+      }
+    },
+  },
+  {
+    id: "keeper_of_yggdrasil",
+    name: "Keeper of Yggdrasil",
+    element: "None",
+    category: "Status",
+    stab: false,
+    energyCost: 60,
+    accuracy: null,
+    targetType: "all_allies",
+    formulaText: "Equalize Ally HP (Max) + Average Enemy HP + +50% DMG (1T) + 60% [Increase DEF] (2T)",
+    description:
+      "Equalizes the HP of all allies to the highest HP on the team, then reduces non-boss enemy HP to the enemy team's average HP. Increases damage dealt by all allies by 50% for 1 turn and places a 60% [Increase DEF] buff on all allies for 2 turns.",
+    execute({ attacker, engine }) {
+      const allies = engine.getLivingAlliesOf(attacker);
+      if (allies.length > 0) {
+        const highestHp = Math.max(...allies.map((a) => a.currentHp));
+        for (const ally of allies) {
+          ally.currentHp = Math.min(ally.effectiveMaxHp, highestHp);
+          engine.statusManager.applyStatus(attacker, ally, "dmg_boost_50", { duration: 1 });
+          engine.statusManager.applyStatus(attacker, ally, "def_up", { duration: 2 });
+        }
+      }
+      const enemies = engine.getLivingEnemiesOf(attacker);
+      if (enemies.length > 0) {
+        const avgHp = Math.max(
+          1,
+          Math.round(enemies.reduce((sum, e) => sum + e.currentHp, 0) / enemies.length)
+        );
+        for (const enemy of enemies) {
+          if (!enemy.isBoss && enemy.currentHp > avgHp) {
+            enemy.currentHp = avgHp;
+          }
+        }
+      }
+      engine.log(
+        `[Keeper of Yggdrasil] ${attacker.name} equalizes ally HP, balances enemy HP, and grants +50% DMG (1T) & [+60% DEF] (2T)!`,
+        "special",
+        { isSkill: true }
+      );
+    },
+  },
+
+  // ==========================================================
+  // ODIN FAEFATHER (ALTERNATE FORM) SKILLS
+  // ==========================================================
+  {
+    id: "skypiercer",
+    name: "Skypiercer",
+    element: "Time",
+    category: "Ranged",
+    stab: false,
+    energyCost: 20,
+    accuracy: 80,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 1.5,
+    ignoreDefPct: 0.25,
+    lifestealPct: 1.0,
+    formulaText: "1.5 x ATK (Ignores 25% DEF, 100% Lifesteal)",
+    description:
+      "Attacks one enemy, ignoring 25% of target DEF and healing by 100% of damage dealt. When attacking out of turn, attacks all enemies instead for 50% of normal damage.",
+  },
+  {
+    id: "sunder_the_heavens",
+    name: "Sunder the Heavens",
+    element: "Time",
+    category: "Ranged",
+    stab: true,
+    energyCost: 40,
+    accuracy: 70,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 1.0,
+    formulaText: "1.0 x ATK AoE (+1 Hit if <50% HP) + [Shield] (50% DMG)",
+    description:
+      "Attacks all enemies. Places an extra hit if the target has under 50% HP after the first hit. Places a [Shield] buff on this character equal to 50% of the damage dealt.",
+    afterHit({ attacker, totalDamage, engine }) {
+      if (totalDamage > 0) {
+        const shieldVal = Math.max(1, Math.round(totalDamage * 0.5));
+        attacker.shieldHp = (attacker.shieldHp || 0) + shieldVal;
+        engine.statusManager.applyStatus(attacker, attacker, "shield", { duration: 2 });
+      }
+    },
+  },
+  {
+    id: "stars_burn_to_ash",
+    name: "Stars, Burn to Ash",
+    element: "Time",
+    category: "Ranged",
+    stab: true,
+    energyCost: 60,
+    accuracy: 80,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 1.0,
+    ignoreDefPct: 1.0,
+    formulaText: "1.0 x ATK AoE (Ignores 100% DEF, Transfers Ally Debuffs) + [Counterattack] (2T)",
+    description:
+      "Attacks all enemies, ignoring 100% of target DEF. Transfers all debuffs from all allies onto the initial target, then deals 10% of the original attack per debuff transferred to all other enemies. Places a [Counterattack] buff on this character for 2 turns.",
+    afterHit({ attacker, engine }) {
+      engine.statusManager.applyStatus(attacker, attacker, "counterattack", { duration: 2 });
+    },
+  },
+  {
+    id: "you_face_judgement",
+    name: "You, Face Judgement",
+    element: "None",
+    category: "Ranged",
+    stab: false,
+    energyCost: 40,
+    accuracy: 100,
+    undodgeable: true,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 2.0,
+    ignoreDefPct: 0.5,
+    ignoreBuffs: ["shield", "block_damage", "stone_skin"],
+    blockReviveOnKill: true,
+    formulaText: "2.0 x ATK (Undodgeable, Ignores 50% DEF & Defensive Buffs, Block Revive)",
+    description:
+      "Attacks one enemy, ignoring [Shield], [Block Damage], and [Stone Skin] buffs as well as 50% of target DEF. Enemies killed cannot be revived. Whenever an enemy is revived, instantly uses this skill against them. Asgardian Allegiance (1 Asgard Ally): Ignores [Unkillable] buffs.",
+  },
+
+  // ==========================================================
+  // THOR FAEHAMMER SKILLS
+  // ==========================================================
+  {
+    id: "greathammer",
+    name: "Greathammer",
+    element: "Fighting",
+    category: "Ranged",
+    stab: false,
+    energyCost: 15,
+    accuracy: 70,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 0.8,
+    hits: 2,
+    formulaText: "0.8 x ATK x 2 (50% Remove Random Buff per Hit)",
+    description:
+      "Attacks one enemy 2 times. Each hit has a 50% chance of removing a random buff from the target.",
+    onHit({ target, engine }) {
+      if (engine.rng() < 0.5) {
+        engine.statusManager.removeBuffs(target, 1);
+      }
+    },
+  },
+  {
+    id: "fulminous_ricochet",
+    name: "Fulminous Ricochet",
+    element: "Electric",
+    category: "Ranged",
+    stab: true,
+    energyCost: 40,
+    accuracy: 60,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 1.5,
+    ignoreBuffs: ["unkillable", "block_damage"],
+    formulaText: "1.5 x ATK Chain (+25% DMG per Bounce, Ignores Unkillable & Block Damage)",
+    description:
+      "Attacks the initially selected enemy, then attacks all other enemies in a random order. Each subsequent hit deals 25% more damage (stacks up to 100%). Ignores [Unkillable] and [Block Damage] buffs.",
+  },
+  {
+    id: "hammer_of_heaven",
+    name: "Hammer of Heaven",
+    element: "Electric",
+    category: "Ranged",
+    stab: false,
+    energyCost: 60,
+    accuracy: 70,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 2.0,
+    formulaText: "+50% Ally DMG (2T) + 2.0 x ATK AoE",
+    description:
+      "Increases the damage dealt by all allies by 50% for 2 turns, then attacks all enemies. Asgardian Allegiance (1 Asgard Ally): Ignores 5% of each target's DEF for each buff on this character.",
+    beforeAttack({ attacker, engine }) {
+      for (const ally of engine.getLivingAlliesOf(attacker)) {
+        engine.statusManager.applyStatus(attacker, ally, "dmg_boost_50", { duration: 2 });
+      }
+    },
+  },
+  {
+    id: "sky_rupture",
+    name: "Sky Rupture",
+    element: "Electric",
+    category: "Ranged",
+    stab: false,
+    energyCost: 50,
+    accuracy: 80,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 1.5,
+    formulaText: "60% [Decrease DEF] (2T) + 1.5 x ATK AoE + 30% [Decrease SPD] (2T)",
+    description:
+      "Places a 60% [Decrease DEF] debuff on all enemies for 2 turns, then attacks all enemies and places a 30% [Decrease SPD] debuff for 2 turns.",
+    beforeAttack({ attacker, engine }) {
+      for (const enemy of engine.getLivingEnemiesOf(attacker)) {
+        engine.statusManager.applyStatus(attacker, enemy, "def_down", { duration: 2 });
+      }
+    },
+    afterHit({ attacker, target, engine }) {
+      engine.statusManager.applyStatus(attacker, target, "spd_down", { duration: 2 });
+    },
+  },
+
+  // ==========================================================
+  // ATOM (COMPLETE) & ELECTRONUCLEUS SKILLS
+  // ==========================================================
+  {
+    id: "atom_nucleosynthesis_p1",
+    name: "Nucleosynthesis",
+    element: "None",
+    category: "Ranged",
+    stab: true,
+    energyCost: 20,
+    accuracy: 80,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 0.4,
+    hits: 4,
+    formulaText: "0.4 x ATK x 4 Random Hits (Repeats vs [Rapid Fusion])",
+    description:
+      "Attacks four times at random. If the target is under a [Rapid Fusion] debuff, repeats this attack against them.",
+  },
+  {
+    id: "atom_rapid_nucleation_p1",
+    name: "Rapid Nucleation",
+    element: "None",
+    category: "Ranged",
+    stab: false,
+    energyCost: 40,
+    accuracy: 80,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 0.5,
+    formulaText: "0.5 x ATK AoE + -50% Turn Meter",
+    description: "Attacks all enemies and delays their actions by 50%.",
+    afterHit({ target, engine }) {
+      engine.modifyTurnMeter(target, -0.5);
+    },
+  },
+  {
+    id: "atom_alchemical_mixture",
+    name: "Alchemical Mixture",
+    element: "None",
+    category: "Ranged",
+    stab: true,
+    energyCost: 60,
+    accuracy: 70,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 1.5,
+    formulaText: "1.5 x ATK + [Rapid Fusion] (2T) + AoE",
+    description:
+      "Attacks one enemy, then attacks all enemies. Places a [Rapid Fusion] debuff on the initial target for 2 turns.",
+    afterHit({ attacker, target, engine }) {
+      engine.statusManager.applyStatus(attacker, target, "rapid_fusion", { duration: 2 });
+    },
+  },
+  {
+    id: "atom_antiprotonic_hypofission",
+    name: "Antiprotonic Hypofission",
+    element: "Chaos",
+    category: "Ranged",
+    stab: false,
+    energyCost: 90,
+    accuracy: 80,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 2.0,
+    ignoreDefPct: 0.5,
+    formulaText: "2.0 x ATK Individual Hits (Ignores 50% DEF on Type Match)",
+    description:
+      "Attacks all enemies individually (non-AoE). Randomly chooses a target's type for each hit; deals double damage and ignores 50% DEF on type match.",
+  },
+  {
+    id: "atom_nucleosynthesis_p2",
+    name: "Nucleosynthesis",
+    element: "None",
+    category: "Ranged",
+    stab: true,
+    energyCost: 20,
+    accuracy: 70,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 0.5,
+    formulaText: "0.5 x ATK AoE",
+    description: "Attacks all enemies. Deals 50% reduced damage to targets whose type Atom is weak against.",
+  },
+  {
+    id: "atom_rapid_nucleation_p2",
+    name: "Rapid Nucleation",
+    element: "None",
+    category: "Ranged",
+    stab: false,
+    energyCost: 50,
+    accuracy: 70,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 1.0,
+    formulaText: "1.0 x ATK Individual Hits + [Illwish Nucleation] (2T)",
+    description:
+      "Attacks all enemies individually and applies [Illwish Nucleation] to all targets for 2 turns.",
+    afterHit({ attacker, target, engine }) {
+      engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+    },
+  },
+  {
+    id: "atom_nucleosynthetic_antimatter_p2",
+    name: "Nucleosynthetic Antimatter",
+    element: "None",
+    category: "Ranged",
+    stab: true,
+    energyCost: 80,
+    accuracy: 60,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 0.4,
+    hits: 5,
+    formulaText: "0.4 x ATK x 5 Random Hits (Detonates [Illwish Nucleation])",
+    description:
+      "Attacks five times at random, prioritizing unhit enemies. If the target has [Illwish Nucleation], instantly detonates it.",
+  },
+  {
+    id: "atom_antiprotonic_nucleocombination",
+    name: "Antiprotonic Nucleocombination",
+    element: "Chaos",
+    category: "Ranged",
+    stab: false,
+    energyCost: 150,
+    accuracy: 100,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 2.0,
+    ignoreDefPct: 1.0,
+    ignoreBuffs: ["shield", "strengthen", "unkillable", "block_damage"],
+    formulaText: "2.0 x ATK (Ignores DEF & Defensive Buffs, Guaranteed [Stun] 1T)",
+    description:
+      "Attacks one enemy, ignoring DEF, [Shield], [Strengthen], [Unkillable], and [Block Damage] buffs. If the target survives, places a guaranteed [Stun] debuff for 1 turn.",
+    afterHit({ attacker, target, engine }) {
+      if (target.currentHp > 0) {
+        engine.statusManager.applyStatus(attacker, target, "stun", {
+          duration: 1,
+          guaranteed: true,
+        });
+      }
+    },
+  },
+  {
+    id: "atom_fusion_up",
+    name: "Fusion Up",
+    element: "None",
+    category: "Ranged",
+    stab: true,
+    energyCost: 20,
+    accuracy: 80,
+    targetType: "single_enemy",
+    scalingStat: "atk",
+    multiplier: 1.0,
+    formulaText: "1.0 x ATK (Repeats if Non-Weakness)",
+    description: "Attacks one enemy. Repeats the attack if the target's type is not one of Atom's weaknesses.",
+  },
+  {
+    id: "atom_rapid_nucleation_p3",
+    name: "Rapid Nucleation",
+    element: "None",
+    category: "Ranged",
+    stab: false,
+    energyCost: 40,
+    accuracy: 70,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 0.8,
+    hits: 2,
+    formulaText: "0.8 x ATK x 2 AoE ([Illwish Nucleation] + 50% Energy Steal)",
+    description:
+      "Attacks all enemies 2 times. The first hit places [Illwish Nucleation] for 2 turns; the second hit steals 50% of each target's Energy (reduced by 10% per weakness Atom has).",
+    afterHit({ attacker, target, engine }) {
+      engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+      const steal = Math.round(target.currentEnergy * 0.5);
+      target.currentEnergy = Math.max(0, target.currentEnergy - steal);
+      attacker.currentEnergy = Math.min(attacker.maxEnergy, attacker.currentEnergy + steal);
+    },
+  },
+  {
+    id: "atom_nucleosynthetic_antimatter_p3",
+    name: "Nucleosynthetic Antimatter",
+    element: "None",
+    category: "Status",
+    stab: true,
+    energyCost: 100,
+    accuracy: null,
+    targetType: "self",
+    formulaText: "Summon Electronuclei + DEF 50 / SPD 20 (1T) -> Antiprotonic Nucleosynthesis",
+    description:
+      "Summons one Electronucleus per enemy and forces them into Fusion Warning state. Sets Atom's DEF to 50 and SPD to 20 for 1 turn, then queues Antiprotonic Nucleosynthesis.",
+    execute({ attacker, engine }) {
+      attacker.forcedNextSkillId = "atom_antiprotonic_nucleosynthesis";
+      engine.log(
+        `[Nucleosynthetic Antimatter] ${attacker.name} destabilizes and prepares Antiprotonic Nucleosynthesis!`,
+        "special",
+        { isSkill: true }
+      );
+    },
+  },
+  {
+    id: "atom_antiprotonic_nucleosynthesis",
+    name: "Antiprotonic Nucleosynthesis",
+    element: "Chaos",
+    category: "Ranged",
+    stab: false,
+    energyCost: 0,
+    accuracy: 100,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 4.0,
+    ignoreDefPct: 1.0,
+    formulaText: "4.0 x ATK AoE (Ignores 100% DEF, Detonates [Illwish Nucleation])",
+    description:
+      "Attacks all enemies, ignoring 100% DEF. Detonates all existing [Illwish Nucleation] debuffs and applies [Illwish Nucleation] for 2 turns to enemies without it.",
+    afterHit({ attacker, target, engine }) {
+      engine.statusManager.applyStatus(attacker, target, "illwish_nucleation", { duration: 2 });
+    },
+  },
+  {
+    id: "atom_complete_fusion",
+    name: "Complete Fusion",
+    element: "None",
+    category: "Ranged",
+    stab: true,
+    energyCost: 0,
+    accuracy: 100,
+    undodgeable: true,
+    targetType: "all_enemies",
+    scalingStat: "enemyMaxHp",
+    multiplier: 1.0,
+    ignoreDefPct: 1.0,
+    formulaText: "100% ENEMY MAX HP AoE (Undodgeable, Ignores DEF)",
+    description:
+      "After one turn, attacks all enemies for 100% of their MAX HP, ignoring DEF. Reduced by 5% damage and 10% DEF ignore per weakness Atom has, plus 1 flat damage per 10 damage dealt to Atom.",
+  },
+  {
+    id: "uncertainty_of_movement",
+    name: "Uncertainty of Movement",
+    element: "None",
+    category: "Status",
+    stab: true,
+    energyCost: 0,
+    accuracy: null,
+    targetType: "self",
+    formulaText: "Heal Atom by 10% Current HP",
+    description: "Heals Atom by 10% of this character's current HP.",
+    execute({ attacker, engine }) {
+      const atom = engine.units.find(
+        (u) => u.templateId === "atom_complete" && u.currentHp > 0
+      );
+      if (atom) {
+        const healAmt = Math.max(1, Math.round(attacker.currentHp * 0.1));
+        atom.currentHp = Math.min(atom.effectiveMaxHp, atom.currentHp + healAmt);
+        engine.log(
+          `[Uncertainty of Movement] ${attacker.name} heals ${atom.name} for ${healAmt} HP.`,
+          "special",
+          { isSkill: true }
+        );
+      }
+    },
+  },
+  {
+    id: "uncertainty_of_position",
+    name: "Uncertainty of Position",
+    element: "None",
+    category: "Ranged",
+    stab: false,
+    energyCost: 30,
+    accuracy: null,
+    targetType: "all_enemies",
+    scalingStat: "atk",
+    multiplier: 1.0,
+    formulaText: "1.0 x ATK AoE",
+    description: "Attacks all enemies.",
+  },
 ];
 
 export function registerAllSkills() {
