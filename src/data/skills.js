@@ -3994,15 +3994,21 @@ export const SKILL_LIST = [
     energyCost: 0,
     accuracy: 100,
     undodgeable: true,
+    bypassMitigation: true,
     targetType: "all_enemies",
-    formulaText: "100% ENEMY MAX HP AoE (Undodgeable, Ignores DEF)",
+    formulaText: "100% ENEMY MAX HP AoE (-5% DMG & -10% Ignore DEF per Weakness, -1 per 10 DMG Dealt)",
     description:
-      "After one turn, attacks all enemies for 100% of their MAX HP, ignoring DEF. Reduced by 5% damage and 10% DEF ignore per weakness Atom has, plus 1 flat damage per 10 damage dealt to Atom.",
-    getIgnoreDefPct() {
-      return 1.0;
+      "After one turn, attacks all enemies for 100% of their MAX HP, ignoring DEF. Reduced by 5% damage and 10% DEF ignore per weakness Atom has, plus 1 flat damage per 10 damage dealt to Atom. Cannot be mitigated or increased by enemy items, passives, or buffs. If any enemy survives, Atom dies.",
+    getIgnoreDefPct({ attacker }) {
+      const weaknesses = (attacker.customCounters?.atomDespWeaknesses || []).length;
+      return Math.max(0, 1.0 - weaknesses * 0.1);
     },
-    computeRawHit({ target }) {
-      return target.effectiveMaxHp;
+    computeRawHit({ attacker, target }) {
+      const weaknesses = (attacker.customCounters?.atomDespWeaknesses || []).length;
+      const pctMult = Math.max(0, 1.0 - weaknesses * 0.05);
+      const dmgTaken = attacker.customCounters?.atomDespDamageTaken || 0;
+      const flatReduction = Math.floor(dmgTaken / 10);
+      return Math.max(0, Math.round(target.effectiveMaxHp * pctMult) - flatReduction);
     },
   },
   {

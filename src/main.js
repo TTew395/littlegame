@@ -2,10 +2,10 @@
  * Main Application & UI Controller (Emoji-free + Command Hub + Team Builder + Condensed Logs)
  */
 
-import { initializeGameContent } from "./data/index.js?v=23";
+import { initializeGameContent } from "./data/index.js?v=24";
 import { Registry } from "./engine/Registry.js";
-import { BattleEngine } from "./engine/BattleEngine.js?v=23";
-import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=23";
+import { BattleEngine } from "./engine/BattleEngine.js?v=24";
+import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=24";
 
 initializeGameContent();
 
@@ -846,7 +846,7 @@ class GameApp {
     }
 
     const team1Units = this.engine.units.filter((u) => u.teamId === 1);
-    const team2Units = this.engine.units.filter((u) => u.teamId === 2);
+    const team2Units = this.engine.units.filter((u) => u.teamId === 2 && u.currentHp > 0);
 
     team1El.innerHTML = team1Units.map((u) => this.renderUnitCardHTML(u)).join("");
     team2El.innerHTML = team2Units.map((u) => this.renderUnitCardHTML(u)).join("");

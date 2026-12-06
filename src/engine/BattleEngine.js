@@ -7,8 +7,8 @@
  */
 
 import { Registry } from "./Registry.js";
-import { StatusManager } from "./StatusManager.js?v=23";
-import { DamagePipeline } from "./DamagePipeline.js?v=23";
+import { StatusManager } from "./StatusManager.js?v=24";
+import { DamagePipeline } from "./DamagePipeline.js?v=24";
 
 function createSeededRng(seed = Date.now()) {
   let a = seed >>> 0;
@@ -974,6 +974,8 @@ export class BattleEngine {
           }
           return 0;
         }
+        target.customCounters.atomDespDamageTaken =
+          (target.customCounters.atomDespDamageTaken || 0) + fullDamage;
       }
     }
 
@@ -2312,6 +2314,20 @@ export class BattleEngine {
         u.currentHp = Math.max(1, Math.round(u.effectiveMaxHp * 0.5));
         this.logPassive(
           `[Revive on Death] ${u.name} revives at the end of the turn with ${u.currentHp} HP!`
+        );
+      }
+    }
+
+    // Atom (Complete) Complete Fusion: if any part of the opposing team survives after the skill ends, Atom dies
+    if (skill.id === "atom_complete_fusion" && attacker.currentHp > 0) {
+      const survivors = this.getLivingEnemiesOf(attacker);
+      if (survivors.length > 0) {
+        this.statusManager.removeStatus(attacker, "unkillable");
+        attacker.currentHp = 0;
+        attacker.turnMeter = 0;
+        attacker._deathHandled = true;
+        this.logPassive(
+          `[Complete Fusion] ${survivors.length} opponent(s) survived! ${attacker.name} collapses and is defeated!`
         );
       }
     }
