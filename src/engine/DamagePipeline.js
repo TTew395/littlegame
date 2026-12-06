@@ -136,6 +136,12 @@ export class DamagePipeline {
       rawDamage *= 1 + attacker.customCounters.thorDamageBoostPct / 100;
     }
 
+    // Damage Boost (X%) buff
+    const dmgBoostStacks = this.engine.statusManager.getStacks(attacker, "damage_boost");
+    if (dmgBoostStacks > 0) {
+      rawDamage *= 1 + dmgBoostStacks / 100;
+    }
+
     // Cap skills that scale off ENEMY MAX HP against Almighty Immunity bosses (e.g. For One is Holy)
     if (
       this.engine.hasAbilityFlag(target, "capEnemyMaxHpScalingPct") &&

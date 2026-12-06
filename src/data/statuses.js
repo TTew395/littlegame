@@ -1109,6 +1109,17 @@ export const STATUS_LIST = [
     isProtectedByDefault: true,
     description: "Electronucleus is in Fusion Warning state.",
   },
+  {
+    id: "damage_boost",
+    name: "Damage Boost",
+    icon: "DMG+",
+    category: "buff",
+    stackBehavior: "stack",
+    maxStacks: 999,
+    defaultDuration: 2,
+    tickTiming: "TURN_END",
+    description: "Increases outgoing damage dealt by X% (1% per stack).",
+  },
 ];
 
 export function registerAllStatuses() {

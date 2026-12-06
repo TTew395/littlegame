@@ -7,8 +7,8 @@
  */
 
 import { Registry } from "./Registry.js";
-import { StatusManager } from "./StatusManager.js?v=24";
-import { DamagePipeline } from "./DamagePipeline.js?v=24";
+import { StatusManager } from "./StatusManager.js?v=25";
+import { DamagePipeline } from "./DamagePipeline.js?v=25";
 
 function createSeededRng(seed = Date.now()) {
   let a = seed >>> 0;
@@ -1085,10 +1085,13 @@ export class BattleEngine {
       );
       if (asgardAllies.length >= 1) {
         for (const ally of this.getLivingAlliesOf(target)) {
-          this.statusManager.applyStatus(target, ally, "atk_up", { duration: 2 });
+          this.statusManager.applyStatus(target, ally, "damage_boost", {
+            stacks: 20,
+            duration: 2,
+          });
         }
         this.logPassive(
-          `[Asgardian Allegiance] ${target.name} empowers all allies (+ATK 2T)!`
+          `[Asgardian Allegiance] ${target.name} empowers all allies (+20% DMG 2T)!`
         );
       }
     }
@@ -1384,44 +1387,32 @@ export class BattleEngine {
       return;
     }
 
-    // Atom (Complete) multi-phase transitions
+    // Atom (Complete) multi-phase transitions: defer until end of turn & disregard overflow damage
     if (target.templateId === "atom_complete" && target.form !== "desperation") {
-      const nextPhase =
-        target.form === "base"
-          ? "phase2"
-          : target.form === "phase2"
-          ? "phase3"
-          : "desperation";
-      this.transformUnitForm(target, nextPhase);
-      target.currentHp = target.effectiveMaxHp;
-      target.currentEnergy = target.maxEnergy;
-      target._deathHandled = false;
-      this.logPassive(
-        `[Atomic Dissolution] ${target.name} shifts into ${target.forms?.[nextPhase]?.name || nextPhase}!`
-      );
-      if (nextPhase === "phase3") {
-        const livingEnemies = this.getLivingEnemiesOf(target);
-        for (let i = 0; i < livingEnemies.length; i += 1) {
-          this.spawnCharacter("electronucleus", target.teamId);
-        }
-        this.logPassive(
-          `[Atomic Dissolution (Complete)] ${target.name} summons ${livingEnemies.length} Electronucleus unit(s)!`
-        );
-      } else if (nextPhase === "desperation") {
-        // Destroy Electronuclei and queue Complete Fusion
-        for (const u of this.units) {
-          if (u.templateId === "electronucleus" && u.currentHp > 0) {
-            u.currentHp = 0;
-          }
-        }
-        target.customCounters.atomDespWeaknesses = [];
-        target.forcedNextSkillId = "atom_complete_fusion";
-        this.statusManager.applyStatus(target, target, "unkillable", {
-          isProtected: true,
-          silent: true,
-        });
-      }
+      target._pendingPhaseTransition = true;
+      target._deathHandled = true;
+      target.currentHp = 0;
+      target.turnMeter = 0;
       return;
+    }
+
+    // Transfer [Blood-Due] stacks to another living ally on target's team when killed
+    const bloodDueStacks = this.statusManager.getStacks(target, "blood_due");
+    if (bloodDueStacks > 0) {
+      this.statusManager.removeStatus(target, "blood_due", { forceProtected: true });
+      const otherLiving = this.units.filter(
+        (u) => u.teamId === target.teamId && u.id !== target.id && u.currentHp > 0
+      );
+      if (otherLiving.length > 0) {
+        const recipient = otherLiving[Math.floor(this.rng() * otherLiving.length)];
+        this.statusManager.applyStatus(killer || target, recipient, "blood_due", {
+          stacks: bloodDueStacks,
+          isProtected: true,
+        });
+        this.logPassive(
+          `[Blood-Due] ${target.name}'s ${bloodDueStacks} [Blood-Due] stack(s) transfer to ${recipient.name}!`
+        );
+      }
     }
 
     target._deathHandled = true;
@@ -2111,7 +2102,7 @@ export class BattleEngine {
     return Math.min(0.85, evasion);
   }
 
-  executeAction({ actorId, moveId, targetId = null }) {
+  executeAction({ actorId, moveId, targetId = null, targetIds = null }) {
     if (this.winnerTeam) return false;
     const attacker = this.getUnitById(actorId);
     if (!attacker || attacker.id !== this.activeUnitId) return false;
@@ -2190,7 +2181,7 @@ export class BattleEngine {
 
     // 1) Move used -> 2) Effect of moves -> 3) Passive effects if applicable
     try {
-      this.runSkillResolution(attacker, skill, targetId, { isFreeCounter: false });
+      this.runSkillResolution(attacker, skill, targetId, { isFreeCounter: false, targetIds });
     } catch (err) {
       console.error(`Error resolving skill ${skill.id}:`, err);
     }
@@ -2318,6 +2309,47 @@ export class BattleEngine {
       }
     }
 
+    // End-of-turn deferred boss phase transitions (disregards overflow damage)
+    for (const u of this.units) {
+      if (u._pendingPhaseTransition) {
+        u._pendingPhaseTransition = false;
+        const nextPhase =
+          u.form === "base"
+            ? "phase2"
+            : u.form === "phase2"
+            ? "phase3"
+            : "desperation";
+        this.transformUnitForm(u, nextPhase);
+        u.currentHp = u.effectiveMaxHp;
+        u.currentEnergy = u.maxEnergy;
+        u._deathHandled = false;
+        this.logPassive(
+          `[Atomic Dissolution] ${u.name} shifts into ${u.forms?.[nextPhase]?.name || nextPhase} at full HP (${u.currentHp}/${u.effectiveMaxHp})!`
+        );
+        if (nextPhase === "phase3") {
+          const livingEnemies = this.getLivingEnemiesOf(u);
+          for (let i = 0; i < livingEnemies.length; i += 1) {
+            this.spawnCharacter("electronucleus", u.teamId);
+          }
+          this.logPassive(
+            `[Atomic Dissolution (Complete)] ${u.name} summons ${livingEnemies.length} Electronucleus unit(s)!`
+          );
+        } else if (nextPhase === "desperation") {
+          for (const elc of this.units) {
+            if (elc.templateId === "electronucleus" && elc.currentHp > 0) {
+              elc.currentHp = 0;
+            }
+          }
+          u.customCounters.atomDespWeaknesses = [];
+          u.forcedNextSkillId = "atom_complete_fusion";
+          this.statusManager.applyStatus(u, u, "unkillable", {
+            isProtected: true,
+            silent: true,
+          });
+        }
+      }
+    }
+
     // Atom (Complete) Complete Fusion: if any part of the opposing team survives after the skill ends, Atom dies
     if (skill.id === "atom_complete_fusion" && attacker.currentHp > 0) {
       const survivors = this.getLivingEnemiesOf(attacker);
@@ -2357,7 +2389,7 @@ export class BattleEngine {
     attacker,
     skill,
     targetId,
-    { isFreeCounter = false, isTeamUp = false, isRepeatAttack = false } = {}
+    { isFreeCounter = false, isTeamUp = false, isRepeatAttack = false, targetIds = null } = {}
   ) {
     const frame = {
       phase: "attack",
@@ -2464,7 +2496,7 @@ export class BattleEngine {
             skill.targetType === "all_allies"
           ) {
             const execLogsStart = this.logs.length;
-            skill.execute({ attacker, targets, engine: this });
+            skill.execute({ attacker, targets, targetIds, engine: this });
             const addedLogs = this.logs.splice(execLogsStart);
             const skillHeaders = [];
             const skillEffects = [];

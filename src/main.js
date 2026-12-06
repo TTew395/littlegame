@@ -2,10 +2,10 @@
  * Main Application & UI Controller (Emoji-free + Command Hub + Team Builder + Condensed Logs)
  */
 
-import { initializeGameContent } from "./data/index.js?v=24";
+import { initializeGameContent } from "./data/index.js?v=25";
 import { Registry } from "./engine/Registry.js";
-import { BattleEngine } from "./engine/BattleEngine.js?v=24";
-import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=24";
+import { BattleEngine } from "./engine/BattleEngine.js?v=25";
+import { P2PNetworkManager } from "./network/P2PNetworkManager.js?v=25";
 
 initializeGameContent();
 
@@ -98,6 +98,7 @@ class GameApp {
     this.engine = null;
     this.selectedMoveId = null;
     this.selectedTargetId = null;
+    this.selectedTargets = [];
     this.inspectedUnitId = null;
     this.autoBossAi = true;
 
@@ -863,9 +864,29 @@ class GameApp {
           const moves = this.engine.getAvailableMovesForUnit(activeUnit);
           const selectedMove = moves.find((m) => m.id === this.selectedMoveId && m.usable);
           if (selectedMove && this.isUnitValidTargetForMove(activeUnit, selectedMove, clickedUnit)) {
+            const needed = selectedMove.selectCount || 1;
+            if (needed > 1) {
+              this.selectedTargets = [...(this.selectedTargets || []), uid];
+              if (this.selectedTargets.length < needed) {
+                this.renderAll();
+                return;
+              }
+              const moveIdToCast = this.selectedMoveId;
+              const targetIdsToCast = [...this.selectedTargets];
+              this.selectedMoveId = null;
+              this.selectedTargets = [];
+              this.handlePlayerAction({
+                actorId: activeUnit.id,
+                moveId: moveIdToCast,
+                targetId: targetIdsToCast[0],
+                targetIds: targetIdsToCast,
+              });
+              return;
+            }
             this.selectedTargetId = uid;
             const moveIdToCast = this.selectedMoveId;
             this.selectedMoveId = null;
+            this.selectedTargets = [];
             this.handlePlayerAction({
               actorId: activeUnit.id,
               moveId: moveIdToCast,
@@ -1004,18 +1025,21 @@ class GameApp {
 
     const statusBadges = unit.statuses
       .map((st) => {
-        const stackLabel = st.stacks > 1 ? `x${st.stacks}` : "";
+        const isDmgBoost = st.id === "damage_boost";
+        const stackLabel = !isDmgBoost && st.stacks > 1 ? `x${st.stacks}` : "";
         const durLabel = st.duration !== null ? `${st.duration}T` : "INF";
         const lockLabel = st.isProtected ? " [P]" : "";
         let valLabel = "";
-        if (st.id === "shield" && (unit.shieldHp || 0) > 0) {
+        if (isDmgBoost) {
+          valLabel = ` (${st.stacks}%)`;
+        } else if (st.id === "shield" && (unit.shieldHp || 0) > 0) {
           valLabel = ` (${unit.shieldHp})`;
         } else if (st.id === "magma_shield" && (unit.magmaShieldHp || 0) > 0) {
           valLabel = ` (${unit.magmaShieldHp})`;
         }
         return `
           <span class="status-pill ${st.category}" title="${st.name}${valLabel} (${stackLabel} ${durLabel})">
-            [${st.icon}] ${st.name}${valLabel} ${stackLabel ? `<b>${stackLabel}</b>` : ""} <small>${durLabel}${lockLabel}</small>
+            ${st.name}${valLabel} ${stackLabel ? `<b>${stackLabel}</b>` : ""} <small>${durLabel}${lockLabel}</small>
           </span>
         `;
       })
@@ -1217,7 +1241,9 @@ class GameApp {
           <p>
             ${
               selectedMove
-                ? `Selected Skill: <strong class="selected-skill-highlight">${selectedMove.name}</strong> — Click a highlighted target on the battlefield`
+                ? selectedMove.selectCount > 1
+                  ? `Selected Skill: <strong class="selected-skill-highlight">${selectedMove.name}</strong> — Select Target ${(this.selectedTargets?.length || 0) + 1}/${selectedMove.selectCount}`
+                  : `Selected Skill: <strong class="selected-skill-highlight">${selectedMove.name}</strong> — Click a highlighted target on the battlefield`
                 : `Step 1: <strong>Select a skill below</strong>, then click a target on the battlefield`
             }
             • Skills Used: <strong>${activeUnit.skillsUsedCount || 0}</strong>
@@ -1309,6 +1335,7 @@ class GameApp {
         }
 
         this.selectedMoveId = moveId;
+        this.selectedTargets = [];
         this.renderAll();
       });
     });
@@ -1626,7 +1653,6 @@ class GameApp {
             <article class="definition-card ${catClass}">
               <div class="def-card-top">
                 <div class="def-title-wrap">
-                  <span class="def-icon-tag">[${item.icon || "FX"}]</span>
                   <span class="def-name">${item.name}</span>
                 </div>
                 <span class="def-cat-badge ${badgeClass}">${catLabel}</span>
@@ -1676,7 +1702,6 @@ class GameApp {
           <article class="definition-card ${catClass}">
             <div class="def-card-top">
               <div class="def-title-wrap">
-                <span class="def-icon-tag">[${item.icon || "STATUS"}]</span>
                 <span class="def-name">${item.name}</span>
               </div>
               <span class="def-cat-badge ${badgeClass}">${catLabel}</span>

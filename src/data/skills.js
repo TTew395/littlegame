@@ -1884,13 +1884,13 @@ export const SKILL_LIST = [
     element: "Fighting",
     category: "Ranged",
     stab: true,
-    hits: 1,
     energyCost: 60,
     accuracy: 100,
     targetType: "single_enemy",
-    formulaText: "Secret Skill (Requires 15 Total [Blood-Due]): 3-Phase Execution Combo",
+    selectCount: 3,
+    formulaText: "Secret Skill (15+ [Blood-Due]): 3x (Single + AoE Echo) + Final 100% Ignore DEF AoE (7 Hits)",
     description:
-      "Secret Skill: Unlocked when 15 [Blood-Due] stacks are accumulated on the enemy team. Hit 1 strikes target (+20% ATK & 10% Ignore DEF per Blood-Due, up to 100%/50%), removes 5 Blood-Due, then hits all enemies (+2% MAX HP True DMG per debuff, or +20% DMG per debuff vs Bosses), then hits all enemies again (2x DMG if they have Blood-Due) and consumes all Blood-Due stacks.",
+      "Secret Skill (Requires 15 total [Blood-Due] stacks): Select 3 targets in sequence. Each strike deals +20% ATK per [Blood-Due] on the target (up to 100%), removes 5 stacks, then hits all enemies for 50% of that strike's damage + 2% MAX HP per debuff on each target (6 hits). Finally, attacks all enemies for +100% bonus damage ignoring 100% DEF and removes all [Blood-Due] stacks (7th hit).",
     canUse({ attacker, engine }) {
       const totalBloodDue = engine.getTotalEnemyBloodDue(attacker);
       if (totalBloodDue < 15) {
@@ -1901,53 +1901,99 @@ export const SKILL_LIST = [
       }
       return { allowed: true };
     },
-    getIgnoreDefPct({ target, engine }) {
-      const stacks = engine.statusManager.getStacks(target, "blood_due");
-      return Math.min(0.5, stacks * 0.1);
-    },
-    computeRawHit({ stats, target, engine }) {
-      const stacks = engine.statusManager.getStacks(target, "blood_due");
-      const debuffs = engine.statusManager.countCategory(target, "debuff");
-      let base = 2.0 * stats.atk * (1 + Math.min(1.0, stacks * 0.2));
-      if (target.isBoss) {
-        base *= 1 + Math.min(1.0, debuffs * 0.2);
-      }
-      return base;
-    },
-    onAfterHit({ attacker, target, engine }) {
-      const cur = engine.statusManager.getStacks(target, "blood_due");
-      engine.statusManager.setStatusStacks(target, "blood_due", Math.max(0, cur - 5), {
-        isProtected: true,
-      });
-    },
-    onAfterSkill({ attacker, engine }) {
-      const enemies = engine.getLivingEnemiesOf(attacker);
-      // Wave 2 & Wave 3 AoE
-      enemies.forEach((e) => {
-        if (e.currentHp <= 0) return;
-        const debuffs = engine.statusManager.countCategory(e, "debuff");
-        if (!e.isBoss && debuffs > 0) {
-          const pct = Math.min(0.1, debuffs * 0.02);
-          engine.dealTrueDamage(
-            e,
-            Math.max(1, Math.floor(e.effectiveMaxHp * pct)),
-            "Debt Repaid (Debuff True DMG)"
-          );
-        }
-        if (e.currentHp > 0) {
-          const hasDue = engine.statusManager.getStacks(e, "blood_due") > 0;
-          engine.executeBonusHit({
-            attacker,
-            target: e,
+    execute({ attacker, targets, targetIds, engine }) {
+      const livingEnemies = () => engine.getLivingEnemiesOf(attacker);
+      const pickedIds =
+        Array.isArray(targetIds) && targetIds.length > 0
+          ? targetIds
+          : [targets[0]?.id, targets[0]?.id, targets[0]?.id];
+
+      engine.log(
+        `[Debt Repaid] ${attacker.name} unleashes a 7-hit Debt Repaid execution!`,
+        "normal_attack",
+        { isSkill: true }
+      );
+
+      for (let round = 0; round < 3; round += 1) {
+        const enemiesNow = livingEnemies();
+        if (enemiesNow.length === 0) break;
+        const chosenId = pickedIds[round] || pickedIds[0];
+        const target =
+          enemiesNow.find((e) => e.id === chosenId) || enemiesNow[0];
+
+        const stacks = engine.statusManager.getStacks(target, "blood_due");
+        const atkStats = engine.getEffectiveStats(attacker);
+        const rawSingle = 2.0 * atkStats.atk * (1 + Math.min(1.0, stacks * 0.2));
+        const { damage: singleDmg } = engine.damagePipeline.computeHitDamage({
+          attacker,
+          target,
+          skill: {
+            id: "debt_repaid",
+            name: "Debt Repaid",
             element: "Fighting",
             stab: true,
-            rawMultiplier: hasDue ? 3.0 : 1.5,
-            ignoreDefPct: 0.3,
-            label: "Debt Repaid Finale",
-          });
-          engine.statusManager.removeStatus(e, "blood_due", { forceProtected: true });
+            computeRawHit: () => rawSingle,
+          },
+          ignoreDefPct: 0,
+          hitIndex: round * 2,
+        });
+        const dealtSingle = engine.applyCalculatedDamage(target, singleDmg, {
+          attacker,
+          sourceLabel: `Debt Repaid (Strike ${round + 1})`,
+        });
+        if (target.currentHp > 0 && stacks > 0) {
+          const nextStacks = Math.max(0, stacks - 5);
+          if (nextStacks === 0) {
+            engine.statusManager.removeStatus(target, "blood_due", { forceProtected: true });
+          } else {
+            engine.statusManager.setStatusStacks(target, "blood_due", nextStacks, {
+              isProtected: true,
+            });
+          }
         }
-      });
+
+        // AoE echo: 50% of first hit damage + 2% MAX HP per debuff on each target
+        for (const enemy of livingEnemies()) {
+          const debuffCount = engine.statusManager.countCategory(enemy, "debuff");
+          const echoDmg = Math.max(
+            1,
+            Math.round(dealtSingle * 0.5 + enemy.effectiveMaxHp * 0.02 * debuffCount)
+          );
+          engine.applyCalculatedDamage(enemy, echoDmg, {
+            attacker,
+            sourceLabel: `Debt Repaid (Echo ${round + 1})`,
+          });
+        }
+      }
+
+      // 7th Hit: AoE +100% bonus damage, ignores 100% DEF, removes all Blood-Due stacks
+      const finalEnemies = livingEnemies();
+      if (finalEnemies.length > 0) {
+        const atkStats = engine.getEffectiveStats(attacker);
+        for (const enemy of finalEnemies) {
+          const rawFinal = 2.0 * atkStats.atk * 2.0; // +100% bonus damage
+          const { damage: finalDmg } = engine.damagePipeline.computeHitDamage({
+            attacker,
+            target: enemy,
+            skill: {
+              id: "debt_repaid",
+              name: "Debt Repaid",
+              element: "Fighting",
+              stab: true,
+              computeRawHit: () => rawFinal,
+            },
+            ignoreDefPct: 1.0,
+            hitIndex: 6,
+          });
+          engine.applyCalculatedDamage(enemy, finalDmg, {
+            attacker,
+            sourceLabel: "Debt Repaid (Final Execution)",
+          });
+          if (enemy.currentHp > 0) {
+            engine.statusManager.removeStatus(enemy, "blood_due", { forceProtected: true });
+          }
+        }
+      }
     },
   },
 
@@ -3487,7 +3533,7 @@ export const SKILL_LIST = [
         const highestHp = Math.max(...allies.map((a) => a.currentHp));
         for (const ally of allies) {
           ally.currentHp = Math.min(ally.effectiveMaxHp, highestHp);
-          engine.statusManager.applyStatus(attacker, ally, "dmg_boost_50", { duration: 1 });
+          engine.statusManager.applyStatus(attacker, ally, "damage_boost", { stacks: 50, duration: 1 });
           engine.statusManager.applyStatus(attacker, ally, "def_up", { duration: 2 });
         }
       }
@@ -3677,7 +3723,7 @@ export const SKILL_LIST = [
     },
     onBeforeAttack({ attacker, engine }) {
       for (const ally of engine.getLivingAlliesOf(attacker)) {
-        engine.statusManager.applyStatus(attacker, ally, "dmg_boost_50", { duration: 2 });
+        engine.statusManager.applyStatus(attacker, ally, "damage_boost", { stacks: 50, duration: 2 });
       }
     },
     computeRawHit({ stats }) {
