@@ -7,8 +7,8 @@
  */
 
 import { Registry } from "./Registry.js";
-import { StatusManager } from "./StatusManager.js?v=21";
-import { DamagePipeline } from "./DamagePipeline.js?v=21";
+import { StatusManager } from "./StatusManager.js?v=22";
+import { DamagePipeline } from "./DamagePipeline.js?v=22";
 
 function createSeededRng(seed = Date.now()) {
   let a = seed >>> 0;
@@ -1350,28 +1350,27 @@ export class BattleEngine {
   handleUnitDeath(target, killer) {
     if (target._deathHandled && target.currentHp <= 0) return;
 
-    // Odin Faefather (Alternate Form): Forefather's Judgement — AoE damage + guaranteed Stun + revert to Base Form
-    if (target.templateId === "odin_faefather" && target.form === "alternate") {
+    // [Revive on Death] activates only after the current turn has ended
+    if (
+      this.statusManager.hasStatus(target, "revive_on_death") &&
+      !target.blockRevive
+    ) {
+      target._pendingReviveOnDeath = true;
+      target._deathHandled = true;
+      target.currentHp = 0;
+      target.turnMeter = 0;
       this.logPassive(
-        `[Forefather's Judgement] ${target.name} unleashes Judgement upon all enemies and reverts to Base Form!`
+        `[Revive on Death] ${target.name} will revive at the end of the current turn.`
       );
-      const atkVal = this.getEffectiveStats(target).atk;
-      for (const enemy of this.getLivingEnemiesOf(target)) {
-        this.applyCalculatedDamage(enemy, atkVal, {
-          attacker: target,
-          bypassShieldsAndBlocks: false,
-          sourceLabel: "Forefather's Judgement",
-        });
-        if (enemy.currentHp > 0) {
-          this.statusManager.applyStatus(target, enemy, "stun", {
-            duration: 1,
-            guaranteed: true,
-          });
-        }
-      }
-      this.transformUnitForm(target, "base");
-      target.currentHp = Math.max(1, Math.round(target.effectiveMaxHp * 0.5));
-      target._deathHandled = false;
+      return;
+    }
+
+    // Odin Faefather (Alternate Form): return to base form only after all damage in current turn is taken
+    if (target.templateId === "odin_faefather" && target.form === "alternate") {
+      target._pendingOdinRevert = true;
+      target._deathHandled = true;
+      target.currentHp = 0;
+      target.turnMeter = 0;
       return;
     }
 
@@ -1390,7 +1389,15 @@ export class BattleEngine {
       this.logPassive(
         `[Atomic Dissolution] ${target.name} shifts into ${target.forms?.[nextPhase]?.name || nextPhase}!`
       );
-      if (nextPhase === "desperation") {
+      if (nextPhase === "phase3") {
+        const livingEnemies = this.getLivingEnemiesOf(target);
+        for (let i = 0; i < livingEnemies.length; i += 1) {
+          this.spawnCharacter("electronucleus", target.teamId);
+        }
+        this.logPassive(
+          `[Atomic Dissolution (Complete)] ${target.name} summons ${livingEnemies.length} Electronucleus unit(s)!`
+        );
+      } else if (nextPhase === "desperation") {
         // Destroy Electronuclei and queue Complete Fusion
         for (const u of this.units) {
           if (u.templateId === "electronucleus" && u.currentHp > 0) {
@@ -1815,7 +1822,12 @@ export class BattleEngine {
             const allBuffs = [];
             for (const a of allies) {
               for (const s of a.statuses) {
-                if (s.category === "buff" && !allBuffs.some((b) => b.id === s.id)) {
+                if (
+                  s.category === "buff" &&
+                  s.id !== "taunt" &&
+                  s.id !== "unkillable" &&
+                  !allBuffs.some((b) => b.id === s.id)
+                ) {
                   allBuffs.push(s);
                 }
               }
@@ -1880,6 +1892,7 @@ export class BattleEngine {
             }
           }
           this.transformUnitForm(unit, "base");
+          this.statusManager.applyStatus(unit, unit, "block_damage", { duration: 1 });
         }
       }
 
@@ -2249,6 +2262,47 @@ export class BattleEngine {
     this.withLogStage(4, () => {
       this.statusManager.tickStatuses(attacker, "TURN_END");
     });
+
+    // End-of-turn deferred Odin Alternate Form revert (after all turn damage has been taken)
+    for (const u of this.units) {
+      if (u._pendingOdinRevert) {
+        u._pendingOdinRevert = false;
+        this.logPassive(
+          `[Forefather's Judgement] ${u.name} unleashes Judgement upon all enemies, reverts to Base Form, and gains [Block Damage] (1T)!`
+        );
+        const atkVal = this.getEffectiveStats(u).atk;
+        for (const enemy of this.getLivingEnemiesOf(u)) {
+          this.applyCalculatedDamage(enemy, atkVal, {
+            attacker: u,
+            bypassShieldsAndBlocks: false,
+            sourceLabel: "Forefather's Judgement",
+          });
+          if (enemy.currentHp > 0) {
+            this.statusManager.applyStatus(u, enemy, "stun", {
+              duration: 1,
+              guaranteed: true,
+            });
+          }
+        }
+        this.transformUnitForm(u, "base");
+        u.currentHp = Math.max(1, Math.round(u.effectiveMaxHp * 0.5));
+        u._deathHandled = false;
+        this.statusManager.applyStatus(u, u, "block_damage", { duration: 1 });
+      }
+    }
+
+    // End-of-turn [Revive on Death] activation
+    for (const u of this.units) {
+      if (u._pendingReviveOnDeath) {
+        u._pendingReviveOnDeath = false;
+        u._deathHandled = false;
+        this.statusManager.removeStatus(u, "revive_on_death");
+        u.currentHp = Math.max(1, Math.round(u.effectiveMaxHp * 0.5));
+        this.logPassive(
+          `[Revive on Death] ${u.name} revives at the end of the turn with ${u.currentHp} HP!`
+        );
+      }
+    }
 
     this.checkWinCondition({ logOutcome: true });
     if (!this.winnerTeam) {

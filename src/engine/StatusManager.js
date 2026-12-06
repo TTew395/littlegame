@@ -242,7 +242,11 @@ export class StatusManager {
       }
     }
     const targetItem = this.engine.getActiveItem(target);
-    if (targetItem && targetItem.id === "that_one_double_effect_orb") {
+    if (
+      targetItem &&
+      targetItem.id === "that_one_double_effect_orb" &&
+      statusId !== "unkillable"
+    ) {
       if (def.stackBehavior === "stack") {
         effectiveStacks *= 2;
       } else if (effectiveDuration !== null) {
@@ -259,12 +263,12 @@ export class StatusManager {
           def.maxStacks || 99,
           existing.stacks + effectiveStacks
         );
-        if (effectiveDuration !== null) {
+        if (effectiveDuration !== null && statusId !== "unkillable") {
           existing.duration = Math.max(existing.duration ?? 0, effectiveDuration);
         }
         existing.isProtected = existing.isProtected || protectedFlag;
       } else {
-        if (effectiveDuration !== null) {
+        if (effectiveDuration !== null && statusId !== "unkillable") {
           existing.duration = Math.max(existing.duration ?? 0, effectiveDuration);
         }
         existing.isProtected = existing.isProtected || protectedFlag;

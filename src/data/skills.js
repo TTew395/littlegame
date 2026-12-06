@@ -3386,6 +3386,23 @@ export const SKILL_LIST = [
   // ODIN FAEFATHER (BASE FORM) SKILLS
   // ==========================================================
   {
+    id: "odin_lance_of_light",
+    name: "Lance of Light",
+    element: "Fighting",
+    category: "Ranged",
+    stab: false,
+    hits: 1,
+    energyCost: 15,
+    accuracy: 80,
+    isBasicMove: true,
+    targetType: "single_enemy",
+    formulaText: "1.5 x ATK",
+    description: "Attacks one enemy.",
+    computeRawHit({ stats }) {
+      return 1.5 * stats.atk;
+    },
+  },
+  {
     id: "storm_of_the_heavens",
     name: "Storm of the Heavens",
     element: "Space",
@@ -3920,9 +3937,23 @@ export const SKILL_LIST = [
     description:
       "Summons one Electronucleus per enemy and forces them into Fusion Warning state. Sets Atom's DEF to 50 and SPD to 20 for 1 turn, then queues Antiprotonic Nucleosynthesis.",
     execute({ attacker, engine }) {
+      const enemies = engine.getLivingEnemiesOf(attacker);
+      for (let i = 0; i < enemies.length; i += 1) {
+        const elc = engine.spawnCharacter("electronucleus", attacker.teamId);
+        engine.statusManager.applyStatus(attacker, elc, "fusion_warning", {
+          silent: true,
+        });
+      }
+      for (const u of engine.units) {
+        if (u.templateId === "electronucleus" && u.currentHp > 0) {
+          engine.statusManager.applyStatus(attacker, u, "fusion_warning", {
+            silent: true,
+          });
+        }
+      }
       attacker.forcedNextSkillId = "atom_antiprotonic_nucleosynthesis";
       engine.log(
-        `[Nucleosynthetic Antimatter] ${attacker.name} destabilizes and prepares Antiprotonic Nucleosynthesis!`,
+        `[Nucleosynthetic Antimatter] ${attacker.name} summons Electronuclei in Fusion Warning state and prepares Antiprotonic Nucleosynthesis!`,
         "special",
         { isSkill: true }
       );

@@ -342,7 +342,7 @@ export const ABILITY_LIST = [
     id: "master_of_legions",
     name: "Master of Legions",
     description:
-      "When Antikhonor joins the battle and at the start of each turn, applies 8 stacks of War Armor (each stack decreases damage taken by 4%). Whenever an enemy attacks Antikhonor, reduces War Armor by 1 (once per skill). When War Armor is fully depleted, deals 10% MAX HP damage to Antikhonor and delays action by 20%. When attacked while not under War Armor, takes 1% MAX HP True Damage (once per skill). Resets War Armor to 8 when Antikhonor takes a turn.",
+      "When Antikhonor joins the battle and at the end of each turn, applies 8 stacks of War Armor (each stack decreases damage taken by 4%). Whenever an enemy attacks Antikhonor, reduces War Armor by 1 (once per skill). When War Armor is fully depleted, deals 10% MAX HP damage to Antikhonor and delays action by 20%. When attacked while not under War Armor, takes 1% MAX HP True Damage (once per skill). Resets War Armor to 8 at the end of Antikhonor's turn.",
     onBattleStart({ unit, engine }) {
       engine.statusManager.setStatusStacks(unit, "war_armor", 8, { isProtected: true });
       engine.log(
@@ -350,11 +350,11 @@ export const ABILITY_LIST = [
         "special"
       );
     },
-    onTurnStart({ unit, engine }) {
+    onTurnEnd({ unit, engine }) {
       engine.statusManager.setStatusStacks(unit, "war_armor", 8, { isProtected: true });
       engine.clearGlobalStatus("glory");
       engine.log(
-        `[${unit.name}] Master of Legions resets War Armor to 8 (all Glory stacks cleared).`,
+        `[${unit.name}] Master of Legions resets War Armor to 8 at end of turn (all Glory stacks cleared).`,
         "special"
       );
     },

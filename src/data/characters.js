@@ -661,7 +661,7 @@ export const CHARACTER_LIST = [
         name: "Base Form",
         avatar: "ODN",
         moves: [
-          "lance_of_light",
+          "odin_lance_of_light",
           "storm_of_the_heavens",
           "asgardian_wrath",
           "keeper_of_yggdrasil",
