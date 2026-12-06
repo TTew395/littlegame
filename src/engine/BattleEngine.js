@@ -7,8 +7,8 @@
  */
 
 import { Registry } from "./Registry.js";
-import { StatusManager } from "./StatusManager.js?v=22";
-import { DamagePipeline } from "./DamagePipeline.js?v=22";
+import { StatusManager } from "./StatusManager.js?v=23";
+import { DamagePipeline } from "./DamagePipeline.js?v=23";
 
 function createSeededRng(seed = Date.now()) {
   let a = seed >>> 0;
@@ -1003,6 +1003,14 @@ export class BattleEngine {
     let actual = Math.min(target.currentHp, remaining);
 
     if (
+      target.templateId === "atom_complete" &&
+      target.form === "desperation" &&
+      target.currentHp - actual < 1
+    ) {
+      actual = Math.max(0, target.currentHp - 1);
+    }
+
+    if (
       !bypassShieldsAndBlocks &&
       !bypassUnkillable &&
       this.statusManager.hasFlag(target, "unkillable") &&
@@ -1406,6 +1414,10 @@ export class BattleEngine {
         }
         target.customCounters.atomDespWeaknesses = [];
         target.forcedNextSkillId = "atom_complete_fusion";
+        this.statusManager.applyStatus(target, target, "unkillable", {
+          isProtected: true,
+          silent: true,
+        });
       }
       return;
     }

@@ -3552,9 +3552,9 @@ export const SKILL_LIST = [
     computeRawHit({ stats }) {
       return 1.0 * stats.atk;
     },
-    onAfterHit({ attacker, totalDamage, engine }) {
-      if (totalDamage > 0) {
-        const shieldVal = Math.max(1, Math.round(totalDamage * 0.5));
+    onAfterHit({ attacker, totalDamageToTarget, engine }) {
+      if (totalDamageToTarget > 0) {
+        const shieldVal = Math.max(1, Math.round(totalDamageToTarget * 0.5));
         attacker.shieldHp = (attacker.shieldHp || 0) + shieldVal;
         engine.statusManager.applyStatus(attacker, attacker, "shield", { duration: 2 });
       }
