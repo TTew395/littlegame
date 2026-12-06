@@ -5,7 +5,7 @@
  * - Negative Defense support (e.g. First Genius, Zander Evolution State DEF: -50 = +50% damage taken)
  * - STAB (Same-Type Attack Bonus: 1.25x)
  * - Critical Hits (Crit Rate & Crit Damage)
- * - Defense Mitigation (exponential curve: 1 - 0.85*(1 - EXP(-2*DEF*100/3000)) damage multiplier) & Ignore DEF %
+ * - Defense Mitigation (exponential curve: 1 - 0.85*(1 - EXP(-DEF*100/3000)) damage multiplier) & Ignore DEF %
  * - Stacking Vulnerability (+10% damage taken per stack) & War Armor (-4% per stack)
  * - Outgoing & Incoming Ability Modifiers (Gravewalker, Astral Ward, Forever Waiting)
  * - Tied Construct Vulnerability (Soul Spear takes +100% damage from its tied hero)
@@ -270,10 +270,11 @@ export class DamagePipeline {
     let finalDamage = rawDamage;
     if (tgtStats.def >= 0) {
       // Exponential defense curve: incoming damage is multiplied by
-      // 1 - 0.85 * (1 - EXP(-2 * DEF * 100 / 3000)), asymptoting to 85% max mitigation.
+      // 1 - 0.85 * (1 - EXP(-DEF * 100 / 3000)), asymptoting to 85% max mitigation.
+      // (Halved curve: requires 2x DEF for the same mitigation as -2*DEF*100/3000.)
       // Ignore DEF % scales the effective DEF before the curve is applied.
       const effectiveDef = tgtStats.def * (1 - clampedIgnoreDef);
-      const defMultiplier = 1 - 0.85 * (1 - Math.exp((-2 * effectiveDef * 100) / 3000));
+      const defMultiplier = 1 - 0.85 * (1 - Math.exp((-effectiveDef * 100) / 3000));
       finalDamage = rawDamage * defMultiplier;
     } else {
       // Negative DEF increases damage taken (e.g. DEF -50 => +50% damage)
