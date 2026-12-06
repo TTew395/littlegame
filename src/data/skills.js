@@ -3546,11 +3546,11 @@ export const SKILL_LIST = [
     energyCost: 40,
     accuracy: 70,
     targetType: "all_enemies",
-    formulaText: "1.0 x ATK AoE (+1 Hit if <50% HP) + [Shield] (50% DMG)",
+    formulaText: "2 x ATK AoE (+1 Hit if <50% HP) + [Shield] (50% DMG)",
     description:
       "Attacks all enemies. Places an extra hit if the target has under 50% HP after the first hit. Places a [Shield] buff on this character equal to 50% of the damage dealt.",
     computeRawHit({ stats }) {
-      return 1.0 * stats.atk;
+      return 2 * stats.atk;
     },
     onAfterHit({ attacker, totalDamageToTarget, engine }) {
       if (totalDamageToTarget > 0) {
@@ -3570,14 +3570,14 @@ export const SKILL_LIST = [
     energyCost: 60,
     accuracy: 80,
     targetType: "all_enemies",
-    formulaText: "1.0 x ATK AoE (Ignores 100% DEF, Transfers Ally Debuffs) + [Counterattack] (2T)",
+    formulaText: "2.0 x ATK AoE (Ignores 100% DEF, Transfers Ally Debuffs) + [Counterattack] (2T)",
     description:
       "Attacks all enemies, ignoring 100% of target DEF. Transfers all debuffs from all allies onto the initial target, then deals 10% of the original attack per debuff transferred to all other enemies. Places a [Counterattack] buff on this character for 2 turns.",
     getIgnoreDefPct() {
       return 1.0;
     },
     computeRawHit({ stats }) {
-      return 1.0 * stats.atk;
+      return 2.0 * stats.atk;
     },
     onAfterHit({ attacker, engine }) {
       engine.statusManager.applyStatus(attacker, attacker, "counterattack", { duration: 2 });
@@ -3596,14 +3596,14 @@ export const SKILL_LIST = [
     targetType: "single_enemy",
     bypassShieldsAndBlocks: true,
     blockReviveOnKill: true,
-    formulaText: "2.0 x ATK (Undodgeable, Ignores 50% DEF & Defensive Buffs, Block Revive)",
+    formulaText: "4.0 x ATK (Undodgeable, Ignores 50% DEF & Defensive Buffs, Block Revive)",
     description:
       "Attacks one enemy, ignoring [Shield], [Block Damage], and [Stone Skin] buffs as well as 50% of target DEF. Enemies killed cannot be revived. Whenever an enemy is revived, instantly uses this skill against them. Asgardian Allegiance (1 Asgard Ally): Ignores [Unkillable] buffs.",
     getIgnoreDefPct() {
-      return 0.5;
+      return 1;
     },
     computeRawHit({ stats }) {
-      return 2.0 * stats.atk;
+      return 4.0 * stats.atk;
     },
   },
 
